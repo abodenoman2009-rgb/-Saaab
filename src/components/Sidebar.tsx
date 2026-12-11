@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Dictionary } from '../../packages/shared/i18n';
+import type { SyncStatus } from '../../packages/shared/sync';
 import type { ActiveView, AuthSessionState, Conversation, UILanguage } from '../../packages/shared/types';
 
 interface SidebarProps {
@@ -30,6 +31,7 @@ interface SidebarProps {
   onDeleteConversation: (id: string) => void;
   authState: AuthSessionState;
   preferredName: string;
+  syncStatus?: SyncStatus;
 }
 
 export function Sidebar({
@@ -47,6 +49,7 @@ export function Sidebar({
   onDeleteConversation,
   authState,
   preferredName,
+  syncStatus = 'idle',
 }: SidebarProps) {
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -86,10 +89,10 @@ export function Sidebar({
       : preferredName || t.signInCtaSidebar;
 
   const sidebarBody = (
-    <div className="flex h-full flex-col bg-white dark:bg-[#0D121F] border-e border-slate-200/90 dark:border-white/[0.08]">
+    <div className="flex h-full flex-col bg-white/85 dark:bg-[#06101e] border-e border-[#2f7fe0]/20 dark:border-[#78b4e6]/24 backdrop-blur-md">
       {/* Brand row */}
-      <div className="flex h-14 items-center justify-between px-4 border-b border-slate-200/80 dark:border-white/[0.07] shrink-0">
-        <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0">
+      <div className="flex h-14 items-center justify-between px-4 border-b border-[#2f7fe0]/18 dark:border-[#78b4e6]/20 shrink-0">
+        <span className="text-lg font-extrabold tracking-tight text-[#0b1a2e] dark:text-[#a8e2ff] whitespace-nowrap shrink-0">
           {t.brand}
         </span>
         <button
@@ -111,14 +114,14 @@ export function Sidebar({
             onSelectView('companion');
             onCloseMobile();
           }}
-          className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:from-blue-500 hover:via-indigo-500 hover:to-violet-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 transition-opacity whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0D121F]"
+          className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-[#4ebdff] to-[#2f7fe0] hover:from-[#67c8ff] hover:to-[#3e8ef0] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-[#2f7fe0]/25 transition-opacity whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a45a] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#06101e]"
         >
           <Plus className="h-4 w-4 shrink-0" />
           <span>{t.newChat}</span>
         </button>
 
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+          <Search className="h-4 w-4 text-slate-400 dark:text-[#8fa7c2] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
           <label htmlFor="sidebar-chat-search" className="sr-only">
             {t.searchChats}
           </label>
@@ -128,7 +131,7 @@ export function Sidebar({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.searchChats}
-            className="w-full h-10 ps-9 pe-3 rounded-lg bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 transition-colors"
+            className="w-full h-10 ps-9 pe-3 rounded-xl bg-slate-100/90 dark:bg-[#1e3452]/45 border border-[#2f7fe0]/20 dark:border-[#78b4e6]/25 text-sm text-[#0b1a2e] dark:text-[#e8f3ff] placeholder:text-slate-400 dark:placeholder:text-[#8fa7c2] focus:outline-none focus:border-[#5ec8ff] transition-colors"
           />
         </div>
       </div>
@@ -268,7 +271,7 @@ export function Sidebar({
       {/* Primary Workspace Navigation */}
       <nav
         aria-label={lang === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'}
-        className="p-3 border-t border-slate-200/80 dark:border-white/[0.07] space-y-0.5 shrink-0"
+        className="p-3 border-t border-[#2f7fe0]/18 dark:border-[#78b4e6]/20 space-y-0.5 shrink-0"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -282,10 +285,10 @@ export function Sidebar({
                 onCloseMobile();
               }}
               aria-current={active ? 'page' : undefined}
-              className={`w-full h-10 px-3 rounded-lg flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`w-full h-10 px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a45a] ${
                 active
-                  ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#2f7fe0]/14 dark:bg-[#5ec8ff]/15 text-[#1659ad] dark:text-[#a8e2ff] font-bold'
+                  : 'text-slate-600 dark:text-[#8fa7c2] hover:bg-slate-100 dark:hover:bg-[#1e3452]/45 hover:text-[#0b1a2e] dark:hover:text-[#e8f3ff]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -306,15 +309,29 @@ export function Sidebar({
             <span className="truncate font-medium text-slate-700 dark:text-slate-200">
               {displayAccountName}
             </span>
-            <span className="shrink-0 whitespace-nowrap">
+            <span
+              className={`shrink-0 whitespace-nowrap ${
+                authState.status === 'authenticated' && syncStatus === 'error'
+                  ? 'text-red-600 dark:text-red-400'
+                  : ''
+              }`}
+            >
               {authState.status === 'authenticated'
-                ? authState.emailVerified
+                ? !authState.emailVerified
                   ? lang === 'ar'
-                    ? 'متزامن'
-                    : 'Synced'
-                  : lang === 'ar'
                     ? 'بانتظار التفعيل'
                     : 'Verify email'
+                  : syncStatus === 'syncing'
+                    ? lang === 'ar'
+                      ? 'جارٍ المزامنة…'
+                      : 'Syncing…'
+                    : syncStatus === 'error'
+                      ? lang === 'ar'
+                        ? 'تعذّرت المزامنة'
+                        : 'Sync issue'
+                      : lang === 'ar'
+                        ? 'متزامن'
+                        : 'Synced'
                 : t.guestLabel}
             </span>
           </button>

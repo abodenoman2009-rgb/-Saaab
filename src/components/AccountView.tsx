@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { Dictionary } from '../../packages/shared/i18n';
 import { validateEmailPasswordInput } from '../../packages/shared/state';
+import type { SyncStatus } from '../../packages/shared/sync';
 import type {
   AuthSessionState,
   ThemeMode,
@@ -24,12 +25,17 @@ interface AccountViewProps {
   lang: UILanguage;
   theme: ThemeMode;
   authState: AuthSessionState;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  syncNotice: string | null;
+  lastSyncedAt: string | null;
   preferredName: string;
   sessions: UserSessionInfo[];
   onSavePreferredName: (name: string) => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeLang: (lang: UILanguage) => void;
   onRetryHydration: () => void;
+  onRefreshVerification: () => Promise<boolean>;
   onSignOut: () => Promise<void>;
   onSignOutAll: () => Promise<void>;
   onExportData: () => void;
@@ -43,12 +49,17 @@ export function AccountView({
   lang,
   theme,
   authState,
+  syncStatus,
+  syncError,
+  syncNotice,
+  lastSyncedAt,
   preferredName,
   sessions,
   onSavePreferredName,
   onChangeTheme,
   onChangeLang,
   onRetryHydration,
+  onRefreshVerification,
   onSignOut,
   onSignOutAll,
   onExportData,
@@ -125,6 +136,28 @@ export function AccountView({
       setAuthMsg({
         kind: 'info',
         text: lang === 'ar' ? 'أُعيد إرسال رسالة التحقق إلى بريدك الإلكتروني.' : 'Verification email sent again.',
+      });
+    } catch (error) {
+      setAuthMsg({ kind: 'error', text: mapAuthErrorMessage(error, lang) });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    setAuthBusy(true);
+    setAuthMsg(null);
+    try {
+      const verified = await onRefreshVerification();
+      setAuthMsg({
+        kind: 'info',
+        text: verified
+          ? lang === 'ar'
+            ? 'تم تأكيد بريدك الإلكتروني وجرى تفعيل المزامنة السحابية.'
+            : 'Email verified. Cloud sync is now active.'
+          : lang === 'ar'
+            ? 'لم يتم تأكيد البريد الإلكتروني بعد. افتح الرابط المرسل إلى بريدك ثم أعد المحاولة.'
+            : 'Your email is not verified yet. Open the link in your inbox and check again.',
       });
     } catch (error) {
       setAuthMsg({ kind: 'error', text: mapAuthErrorMessage(error, lang) });
@@ -308,39 +341,89 @@ export function AccountView({
                   {authState.email}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>{t.signOut}</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {authState.emailVerified && (
+                  <button
+                    type="button"
+                    onClick={onRetryHydration}
+                    disabled={syncStatus === 'syncing'}
+                    className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-white/[0.12] text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                    <span>
+                      {syncStatus === 'syncing'
+                        ? lang === 'ar'
+                          ? 'جارٍ المزامنة…'
+                          : 'Syncing…'
+                        : lang === 'ar'
+                          ? 'مزامنة الآن'
+                          : 'Sync now'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>{t.signOut}</span>
+                </button>
+              </div>
             </div>
+
+            {authState.emailVerified && lastSyncedAt && !syncError && !authState.hydrationError && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {lang === 'ar'
+                  ? `المزامنة السحابية مفعّلة · آخر تحديث ${formatDate(lastSyncedAt)}`
+                  : `Cloud sync active · Last synced ${formatDate(lastSyncedAt)}`}
+              </p>
+            )}
+
+            {syncNotice && (
+              <p role="status" className="text-xs text-indigo-600 dark:text-indigo-300 leading-relaxed">
+                {syncNotice}
+              </p>
+            )}
 
             {!authState.emailVerified && (
               <div className="rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
                   {t.verifyEmailNotice}
                 </p>
-                <button
-                  type="button"
-                  onClick={handleResendVerification}
-                  disabled={authBusy}
-                  className="text-xs font-medium text-amber-900 dark:text-amber-100 underline underline-offset-4 whitespace-nowrap cursor-pointer"
-                >
-                  {t.resendVerify}
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCheckVerification}
+                    disabled={authBusy}
+                    className="text-xs font-medium text-amber-900 dark:text-amber-100 underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                  >
+                    {lang === 'ar' ? 'تم التفعيل، تحقّق الآن' : 'I verified, check now'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={authBusy}
+                    className="text-xs font-medium text-amber-800/80 dark:text-amber-200/80 hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                  >
+                    {t.resendVerify}
+                  </button>
+                </div>
               </div>
             )}
 
-            {authState.hydrationError && (
-              <div className="rounded-xl border border-red-300 dark:border-red-900/70 bg-red-50 dark:bg-red-950/35 p-4 flex items-center justify-between gap-3">
-                <p className="text-xs text-red-700 dark:text-red-200">{authState.hydrationError}</p>
+            {(authState.hydrationError || syncError) && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-300 dark:border-red-900/70 bg-red-50 dark:bg-red-950/35 p-4 flex items-center justify-between gap-3"
+              >
+                <p className="text-xs text-red-700 dark:text-red-200 break-words leading-relaxed">
+                  {syncError || authState.hydrationError}
+                </p>
                 <button
                   type="button"
                   onClick={onRetryHydration}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-red-800 dark:text-red-100 underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-red-800 dark:text-red-100 underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>{t.retryConnection}</span>
@@ -349,7 +432,7 @@ export function AccountView({
             )}
 
             {authMsg && (
-              <p className={`text-xs ${authMsg.kind === 'error' ? 'text-red-500' : 'text-indigo-400'}`}>
+              <p className={`text-xs ${authMsg.kind === 'error' ? 'text-red-500' : 'text-indigo-500 dark:text-indigo-300'}`}>
                 {authMsg.text}
               </p>
             )}

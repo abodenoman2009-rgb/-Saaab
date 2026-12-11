@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>رفيقك الصوتي</title>
+<meta name="claude:search" content="واجهة دردشة صوتية بالعربية مع شخصية كرتونية رفيقة، موجات صوتية متحركة، فقاعة رد، زر ميكروفون وحقل كتابة وتبويبات دردشة ومعاينة. تشبه تطبيقات المساعد الصوتي على الهاتف بتصميم داكن متوهج.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
+<style>
+:root{--bg1:#0b1a2e;--bg2:#06101e;--glow:#5ec8ff;--gold:#c9a45a;--text:#e8f3ff;--muted:#8fa7c2;--glass:rgba(30,52,82,.55);--line:rgba(120,180,230,.28);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#030a14;color:var(--text);font-family:'Tajawal',system-ui,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:440px;height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;
+background:radial-gradient(circle at 85% 12%,rgba(201,164,90,.22),transparent 45%),radial-gradient(circle at 15% 30%,rgba(94,200,255,.16),transparent 50%),linear-gradient(180deg,var(--bg1),var(--bg2))}
+@media(min-width:480px){.app{height:min(900px,100%);margin:auto;border:1px solid var(--line);border-radius:36px}}
+.view{flex:1;display:none;flex-direction:column;min-height:0}
+.view.on{display:flex}
+.stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding-top:8px}
+.wave{position:absolute;top:34%;width:100%;display:flex;justify-content:space-between;padding:0 4%;pointer-events:none}
+.wave i{display:block;width:3px;border-radius:3px;background:linear-gradient(var(--glow),transparent);opacity:.5;height:var(--h)}
+.speaking .wave i,.listening .wave i{animation:bar 1s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes bar{from{transform:scaleY(.35)}to{transform:scaleY(1.25)}}
+.avatar{width:min(62vw,250px);filter:drop-shadow(0 0 28px rgba(94,200,255,.35));position:relative}
+.speaking .avatar .mouth{animation:talk .45s ease-in-out infinite alternate;transform-origin:100px 118px}
+@keyframes talk{to{transform:scaleY(.45)}}
+.status{font-size:27px;font-weight:800;color:#a8e2ff;text-shadow:0 0 18px rgba(94,200,255,.6);margin-top:-34px;position:relative}
+.bubble{width:calc(100% - 40px);margin:14px 20px 0;padding:14px 18px;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:blur(8px);font-size:16px;line-height:1.7;text-align:center}
+.bubble p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bubble.open p{-webkit-line-clamp:unset;max-height:30vh;overflow:auto}
+.more{margin-top:8px;background:none;border:0;color:var(--glow);font:inherit;font-size:14px;cursor:pointer}
+.more::before{content:"‹ ";display:inline-block;transition:transform .2s}
+.bubble.open .more::before{transform:rotate(-90deg)}
+.controls{display:flex;align-items:center;justify-content:center;gap:18px;padding:26px 0 18px}
+.side{width:54px;height:54px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:#cfe6fa;display:grid;place-items:center;cursor:pointer}
+.side[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.mic{width:96px;height:96px;border-radius:50%;border:0;cursor:pointer;color:#fff;display:grid;place-items:center;background:radial-gradient(circle at 40% 30%,#7fd0ff,#2f7fe0 70%);box-shadow:0 0 0 8px rgba(94,200,255,.12),0 0 0 18px rgba(94,200,255,.07),0 0 40px rgba(94,200,255,.5)}
+.listening .mic{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 12px rgba(94,200,255,.18),0 0 0 28px rgba(94,200,255,.06),0 0 60px rgba(94,200,255,.7)}}
+.field{display:flex;align-items:center;gap:10px;margin:0 20px 14px;padding:8px 18px 8px 8px;border:1px solid var(--line);border-radius:30px;background:var(--glass)}
+.field input{flex:1;background:none;border:0;color:var(--text);font:inherit;font-size:16px;padding:8px;outline:none}
+.field input::placeholder{color:var(--muted)}
+.field button{width:38px;height:38px;border-radius:50%;border:0;background:#3b86e6;color:#fff;display:grid;place-items:center;cursor:pointer}
+.tabs{display:flex;border-top:1px solid var(--line);background:rgba(6,16,30,.7)}
+.tab{flex:1;padding:14px 0 12px;background:none;border:0;border-top:3px solid transparent;margin-top:-1px;color:var(--muted);font:inherit;font-size:17px;font-weight:700;display:flex;gap:8px;justify-content:center;align-items:center;cursor:pointer}
+.tab[aria-selected=true]{color:#fff;border-top-color:var(--glow)}
+.preview{align-items:center;justify-content:center;text-align:center;padding:30px;gap:14px;color:var(--muted);line-height:1.8}
+.preview h2{color:var(--text);font-size:24px}
+.frame{width:100%;flex:1;max-height:50%;border:1px dashed var(--line);border-radius:20px;display:grid;place-items:center;font-size:15px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+<section class="view on" id="chat">
+  <div class="stage speaking" id="stage">
+    <div class="wave" id="wave" aria-hidden="true"></div>
+    <svg class="avatar" viewBox="0 0 200 230" role="img" aria-label="شخصية الرفيق">
+      <path d="M20 230c0-45 30-62 80-62s80 17 80 62z" fill="#1e3a5f"/>
+      <path d="M20 230c0-30 12-48 32-56l14 56zM180 230c0-30-12-48-32-56l-14 56z" fill="#4a95b8"/>
+      <rect x="82" y="168" width="36" height="62" fill="#9fc3d4"/>
+      <rect x="88" y="140" width="24" height="34" rx="8" fill="#f2b48c"/>
+      <ellipse cx="100" cy="95" rx="52" ry="58" fill="#f7c29c"/>
+      <path d="M46 88c-6-40 18-66 56-62 34 2 54 24 50 62-8-16-20-24-34-26-22 8-48 8-72 26z" fill="#1d1d26"/>
+      <path d="M70 40c10-22 40-30 62-16-20-2-36 4-62 16z" fill="#1d1d26"/>
+      <path d="M62 82h26M112 82h26" stroke="#1d1d26" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="76" cy="98" r="11" fill="#fff"/><circle cx="124" cy="98" r="11" fill="#fff"/>
+      <circle cx="77" cy="99" r="7" fill="#2a1f1a"/><circle cx="125" cy="99" r="7" fill="#2a1f1a"/>
+      <circle cx="79" cy="96" r="2.4" fill="#fff"/><circle cx="127" cy="96" r="2.4" fill="#fff"/>
+      <path d="M98 108q2 8 6 8" stroke="#d9966f" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g class="mouth"><path d="M78 124q22 24 44 0z" fill="#7a2d3a"/><path d="M82 125h36q-2 4-18 4t-18-4z" fill="#fff"/></g>
+      <path d="M44 92q-4-40 56-44" stroke="#4fd0ff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".0"/>
+      <rect x="40" y="90" width="9" height="28" rx="4" fill="#4fd0ff"/>
+      <path d="M44 90q0-55 56-55" stroke="#2c4a6e" stroke-width="3" fill="none"/>
+    </svg>
+    <div class="status" id="status">رفيقك يتحدث</div>
+  </div>
+
+  <div class="bubble" id="bubble">
+    <p id="reply">أنا بأفضل حال، شكراً لسؤالك المتواصل. كيف يمضي يومك وهل هناك ما يمكنني مساعدتك فيه اليوم؟</p>
+    <button class="more" id="more" aria-expanded="false">عرض الرد بالكامل</button>
+  </div>
+
+  <div class="controls">
+    <button class="side" id="kbd" aria-label="لوحة المفاتيح">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+    </button>
+    <button class="mic" id="mic" aria-label="تحدث">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg>
+    </button>
+    <button class="side" id="spk" aria-label="كتم الصوت" aria-pressed="false">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <form class="field" id="form" onsubmit="return false">
+    <input id="msg" type="text" placeholder="اكتب رسالة أو تحدث..." autocomplete="off" aria-label="الرسالة">
+    <button id="send" aria-label="إرسال">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg>
+    </button>
+  </form>
+</section>
+
+<section class="view preview" id="prev">
+  <h2>معاينة موقعك</h2>
+  <p>ضع هنا رابط موقعك أو عرضاً مباشراً ليراه الزائر بجانب المحادثة.</p>
+  <div class="frame">منطقة المعاينة</div>
+</section>
+
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" aria-selected="true" data-v="chat">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>دردشة</button>
+  <button class="tab" role="tab" aria-selected="false" data-v="prev">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>معاينة</button>
+</nav>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const stage=$('stage'),status=$('status'),reply=$('reply'),bubble=$('bubble');
+// build waveform bars
+const wave=$('wave');
+for(let i=0;i<46;i++){const mid=Math.abs(i-22.5);if(mid<7)continue;
+  const b=document.createElement('i');b.style.setProperty('--h',(8+Math.max(0,38-mid*1.4)*(0.5+Math.random()))+'px');
+  b.style.setProperty('--d',(Math.random()*.9)+'s');wave.appendChild(b);}
+wave.style.alignItems='center';
+
+function setMode(m){
+  stage.classList.remove('speaking','listening');
+  if(m)stage.classList.add(m);
+  document.querySelector('.controls').classList.toggle('listening',m==='listening');
+  status.textContent=m==='listening'?'رفيقك يستمع':m==='speaking'?'رفيقك يتحدث':'اضغط للتحدث';
+}
+let timer;
+function answer(text){
+  setMode('speaking');reply.textContent=text;
+  clearTimeout(timer);timer=setTimeout(()=>setMode(null),3500);
+}
+$('mic').onclick=()=>{
+  if(stage.classList.contains('listening')){answer('سمعتك جيداً. أخبرني المزيد وسأساعدك بكل سرور.');}
+  else{clearTimeout(timer);setMode('listening');}
+};
+$('kbd').onclick=()=>$('msg').focus();
+$('spk').onclick=e=>{const b=e.currentTarget,p=b.getAttribute('aria-pressed')==='true';b.setAttribute('aria-pressed',String(!p));};
+$('more').onclick=()=>{const o=bubble.classList.toggle('open');$('more').setAttribute('aria-expanded',o);
+  $('more').textContent=o?'إخفاء الرد':'عرض الرد بالكامل';};
+function send(){
+  const v=$('msg').value.trim();if(!v)return;
+  $('msg').value='';setMode('listening');
+  setTimeout(()=>answer('وصلتني رسالتك: «'+v+'». كيف يمكنني مساعدتك أكثر؟'),700);
+}
+$('send').onclick=()=>{$('msg').value.trim()?send():$('mic').click()};
+$('msg').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===t.dataset.v));
+});
+timer=setTimeout(()=>setMode(null),4000);
+</script>
+</body>
+</html>

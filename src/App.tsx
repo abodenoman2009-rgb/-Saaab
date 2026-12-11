@@ -12,6 +12,7 @@ import {
   stripMarkdownForSpeech,
 } from '../packages/shared/persona';
 import { INITIAL_AUTH_STATE, reduceAuthState } from '../packages/shared/state';
+import { mergeMessagesByIdAsc, type SyncStatus } from '../packages/shared/sync';
 import {
   CURATED_MALE_VOICES,
   type ActiveView,
@@ -38,8 +39,14 @@ import {
   streamChatReply,
   type UsagePayload,
 } from './lib/api';
-import { auth, firebaseAuthActions, testFirestoreConnection } from './lib/firebase';
 import {
+  auth,
+  firebaseAuthActions,
+  mapFirestoreSyncError,
+  testFirestoreConnection,
+} from './lib/firebase';
+import {
+  clearGuestWorkspace,
   cloudRepo,
   createGuestWorkspace,
   generateSafeId,
@@ -47,6 +54,9 @@ import {
   loadCloudMessages,
   loadGuestWorkspace,
   saveGuestWorkspace,
+  subscribeCloudMessages,
+  subscribeCloudWorkspace,
+  syncLocalWorkspaceToCloud,
   type WorkspaceSnapshot,
 } from './lib/storage';
 
@@ -59,10 +69,18 @@ export default function App() {
   const [voices, setVoices] = useState<VoicePreset[]>(CURATED_MALE_VOICES);
   const [isStreaming, setIsStreaming] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [cloudReadyUid, setCloudReadyUid] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
+  const [speakerMuted, setSpeakerMuted] = useState(false);
 
+  const speakerMutedRef = useRef(speakerMuted);
+  speakerMutedRef.current = speakerMuted;
   const streamAbortRef = useRef<AbortController | null>(null);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -95,16 +113,16 @@ export default function App() {
     }
   }, [authState.status, authState.emailVerified, workspace]);
 
-  // Network presence listener
-  useEffect(() => {
-    const goOnline = () => setIsOnline(true);
-    const goOffline = () => setIsOnline(false);
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
-    return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
-    };
+  const markCloudSynced = useCallback(() => {
+    setSyncStatus('synced');
+    setSyncError(null);
+    setLastSyncedAt(new Date().toISOString());
+  }, []);
+
+  const reportCloudWriteError = useCallback((error: unknown) => {
+    const uiLang = workspaceRef.current.profile.uiLanguage;
+    setSyncStatus('error');
+    setSyncError(mapFirestoreSyncError(error, uiLang));
   }, []);
 
   // Load voice catalog & verify Firestore connectivity once
@@ -120,37 +138,114 @@ export default function App() {
   }, []);
 
   const runCloudHydration = useCallback(
-    async (user: { uid: string; email: string | null; displayName: string | null; emailVerified: boolean }) => {
+    async (
+      user: { uid: string; email: string | null; displayName: string | null; emailVerified: boolean },
+      options?: { preserveActive?: boolean; pushCurrentWorkspace?: boolean },
+    ) => {
+      setSyncStatus('syncing');
+      setSyncError(null);
+      setSyncNotice(null);
+      const uiLang = workspaceRef.current.profile.uiLanguage;
       try {
-        const snapshot = await hydrateCloudWorkspace({
+        const { snapshot: cloudSnapshot, isNewAccount } = await hydrateCloudWorkspace({
           uid: user.uid,
           email: user.email ?? '',
           displayName: user.displayName ?? '',
           emailVerified: user.emailVerified,
           fallbackTheme: workspaceRef.current.profile.theme,
-          fallbackLang: workspaceRef.current.profile.uiLanguage,
+          fallbackLang: uiLang,
         });
-        setWorkspace(snapshot);
-        setActiveConversationId(null);
-        dispatchAuth({ type: 'PROFILE_HYDRATED', displayName: snapshot.profile.displayName });
-      } catch {
+
+        let finalSnapshot = cloudSnapshot;
+        if (user.emailVerified) {
+          const guestSnapshot = loadGuestWorkspace();
+          const localSource = options?.pushCurrentWorkspace ? workspaceRef.current : guestSnapshot;
+          const migration = await syncLocalWorkspaceToCloud({
+            uid: user.uid,
+            local: localSource,
+            cloud: cloudSnapshot,
+            isNewAccount,
+          });
+          finalSnapshot = {
+            ...migration.merged,
+            messagesByConv: options?.preserveActive
+              ? { ...workspaceRef.current.messagesByConv, ...migration.merged.messagesByConv }
+              : migration.merged.messagesByConv,
+          };
+
+          if (migration.uploadedConversations > 0 || migration.uploadedMemories > 0) {
+            setSyncNotice(
+              uiLang === 'ar'
+                ? `تمت مزامنة ${migration.uploadedConversations} محادثة و${migration.uploadedMemories} ذكرى محلية مع حسابك السحابي.`
+                : `Synced ${migration.uploadedConversations} local conversation(s) and ${migration.uploadedMemories} memory item(s) to your account.`,
+            );
+          }
+
+          if (!migration.hadErrors) {
+            clearGuestWorkspace();
+            markCloudSynced();
+          } else {
+            setSyncStatus('error');
+            setSyncError(
+              uiLang === 'ar'
+                ? 'تم تحميل حسابك، لكن تعذّر رفع بعض العناصر المحلية. اضغط على «مزامنة الآن» لإعادة المحاولة.'
+                : 'Your account loaded, but some local items could not be uploaded yet. Tap Sync now to retry.',
+            );
+          }
+          setCloudReadyUid(user.uid);
+        } else {
+          setSyncStatus('idle');
+          setCloudReadyUid(null);
+        }
+
+        setWorkspace(finalSnapshot);
+        if (!options?.preserveActive) {
+          setActiveConversationId(null);
+        }
+        dispatchAuth({ type: 'PROFILE_HYDRATED', displayName: finalSnapshot.profile.displayName });
+      } catch (error) {
+        const message = mapFirestoreSyncError(error, uiLang);
+        setSyncStatus('error');
+        setSyncError(message);
         // Never sign out on transient profile/Firestore hydration errors
         dispatchAuth({
           type: 'PROFILE_HYDRATION_FAILED',
-          message:
-            workspaceRef.current.profile.uiLanguage === 'ar'
-              ? 'أنت مسجّل الدخول، لكن تعذّر تحميل بياناتك السحابية الآن. يمكنك إعادة المحاولة دون فقدان جلستك.'
-              : 'You remain signed in, though cloud sync hit a temporary issue. Retry whenever ready.',
+          message,
         });
       }
     },
-    [],
+    [markCloudSynced],
   );
+
+  // Network presence listener with automatic sync recovery when back online
+  useEffect(() => {
+    const goOnline = () => {
+      setIsOnline(true);
+      if (auth.currentUser && auth.currentUser.emailVerified) {
+        void runCloudHydration(auth.currentUser, {
+          preserveActive: true,
+          pushCurrentWorkspace: true,
+        });
+      }
+    };
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, [runCloudHydration]);
 
   // Firebase Auth listener (stable, single subscription)
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!user) {
+        setCloudReadyUid(null);
+        setSyncStatus('idle');
+        setSyncError(null);
+        setSyncNotice(null);
+        setLastSyncedAt(null);
         dispatchAuth({ type: 'AUTH_SIGNED_OUT' });
         setWorkspace(loadGuestWorkspace());
         setActiveConversationId(null);
@@ -167,6 +262,43 @@ export default function App() {
     });
     return unsubscribe;
   }, [runCloudHydration]);
+
+  // Bounded live cross-device sync for conversations, memories, and preferences
+  useEffect(() => {
+    if (!isCloudWritable || !authState.uid || cloudReadyUid !== authState.uid) return;
+    return subscribeCloudWorkspace(authState.uid, {
+      onConversations: (conversations) => {
+        setWorkspace((prev) => ({ ...prev, conversations }));
+      },
+      onMemories: (memories) => {
+        setWorkspace((prev) => ({ ...prev, memories }));
+      },
+      onSettings: (settings) => {
+        setWorkspace((prev) => ({ ...prev, settings }));
+      },
+      onSynced: markCloudSynced,
+      onError: reportCloudWriteError,
+    });
+  }, [authState.uid, cloudReadyUid, isCloudWritable, markCloudSynced, reportCloudWriteError]);
+
+  // Bounded live sync for the active conversation while not streaming locally
+  useEffect(() => {
+    if (!isCloudWritable || !authState.uid || cloudReadyUid !== authState.uid) return;
+    if (!activeConversationId || isStreaming) return;
+    const convId = activeConversationId;
+    return subscribeCloudMessages(authState.uid, convId, {
+      onMessages: (cloudMsgs) => {
+        setWorkspace((prev) => ({
+          ...prev,
+          messagesByConv: {
+            ...prev.messagesByConv,
+            [convId]: mergeMessagesByIdAsc(cloudMsgs, prev.messagesByConv[convId] ?? [], 200),
+          },
+        }));
+      },
+      onError: reportCloudWriteError,
+    });
+  }, [activeConversationId, authState.uid, cloudReadyUid, isCloudWritable, isStreaming, reportCloudWriteError]);
 
   // Lazy-load cloud conversation messages when selected
   const handleSelectConversation = useCallback(async (conversationId: string) => {
@@ -207,9 +339,9 @@ export default function App() {
       usage: [entry, ...prev.usage].slice(0, 120),
     }));
     if (isCloudWritableRef.current && authRef.current.uid) {
-      void cloudRepo.addUsage(authRef.current.uid, entry).catch(() => {});
+      void cloudRepo.addUsage(authRef.current.uid, entry).then(markCloudSynced).catch(reportCloudWriteError);
     }
-  }, []);
+  }, [markCloudSynced, reportCloudWriteError]);
 
   const ensureConversation = useCallback(
     async (seedText: string, mode: 'text' | 'voice'): Promise<Conversation> => {
@@ -242,11 +374,11 @@ export default function App() {
       activeConvIdRef.current = conv.id;
 
       if (isCloudWritableRef.current && authRef.current.uid) {
-        await cloudRepo.createConversation(authRef.current.uid, conv).catch(() => {});
+        await cloudRepo.createConversation(authRef.current.uid, conv).then(markCloudSynced).catch(reportCloudWriteError);
       }
       return conv;
     },
-    [],
+    [markCloudSynced, reportCloudWriteError],
   );
 
   // Commit spoken turns from Gemini Live directly into the active unified conversation
@@ -326,7 +458,7 @@ export default function App() {
       if (isCloudWritableRef.current && authRef.current.uid) {
         const uid = authRef.current.uid;
         for (const m of additions) {
-          await cloudRepo.addMessage(uid, m).catch(() => {});
+          await cloudRepo.addMessage(uid, m).catch(reportCloudWriteError);
         }
         await cloudRepo
           .updateConversation(uid, conv.id, {
@@ -334,10 +466,11 @@ export default function App() {
             lastMode: updatedMode,
             messageCount: updatedCount,
           })
-          .catch(() => {});
+          .then(markCloudSynced)
+          .catch(reportCloudWriteError);
       }
     },
-    [ensureConversation],
+    [ensureConversation, markCloudSynced, reportCloudWriteError],
   );
 
   const handleLiveSessionEnded = useCallback(
@@ -373,8 +506,16 @@ export default function App() {
     [recordUsage],
   );
 
+  const effectiveVoiceSettings = useMemo(
+    () => ({
+      ...workspace.settings,
+      volume: speakerMuted ? 0 : workspace.settings.volume,
+    }),
+    [workspace.settings, speakerMuted],
+  );
+
   const voice = useVoiceEngine({
-    settings: workspace.settings,
+    settings: effectiveVoiceSettings,
     onLiveTurnCommitted: handleLiveTurnCommitted,
     onLiveSessionEnded: handleLiveSessionEnded,
     onUsageRecorded: recordUsage,
@@ -412,11 +553,11 @@ export default function App() {
         memories: [item, ...prev.memories],
       }));
       if (isCloudWritableRef.current && authRef.current.uid) {
-        void cloudRepo.addMemory(authRef.current.uid, item).catch(() => {});
+        void cloudRepo.addMemory(authRef.current.uid, item).then(markCloudSynced).catch(reportCloudWriteError);
       }
       return { ok: true };
     },
-    [],
+    [markCloudSynced, reportCloudWriteError],
   );
 
   const handleSendMessage = useCallback(
@@ -490,7 +631,7 @@ export default function App() {
       }));
 
       if (isCloudWritableRef.current && authRef.current.uid) {
-        void cloudRepo.addMessage(authRef.current.uid, userMsg).catch(() => {});
+        void cloudRepo.addMessage(authRef.current.uid, userMsg).catch(reportCloudWriteError);
       }
 
       const abort = new AbortController();
@@ -563,17 +704,23 @@ export default function App() {
 
         if (isCloudWritableRef.current && authRef.current.uid && finalText) {
           const uid = authRef.current.uid;
-          await cloudRepo.addMessage(uid, finalAssistant).catch(() => {});
+          await cloudRepo.addMessage(uid, finalAssistant).catch(reportCloudWriteError);
           await cloudRepo
             .updateConversation(uid, conv.id, {
               lastMessagePreview: finalText.replace(/\s+/g, ' ').slice(0, 140),
               lastMode: nextMode,
               messageCount: priorMessages.length + 2,
             })
-            .catch(() => {});
+            .then(markCloudSynced)
+            .catch(reportCloudWriteError);
         }
 
-        if (workspaceRef.current.settings.autoSpeakReplies && finalText && !abort.signal.aborted) {
+        if (
+          workspaceRef.current.settings.autoSpeakReplies &&
+          !speakerMutedRef.current &&
+          finalText &&
+          !abort.signal.aborted
+        ) {
           void voice.speakText(finalText, assistantId);
         } else {
           voice.setCompanionState('idle');
@@ -609,88 +756,113 @@ export default function App() {
     [ensureConversation, isStreaming, recordUsage, t.offlineBanner, voice],
   );
 
-  const handleUpdateSettings = useCallback((patch: Partial<UserSettings>) => {
-    setWorkspace((prev) => {
-      const next: UserSettings = {
-        ...prev.settings,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      };
-      if (isCloudWritableRef.current && authRef.current.uid) {
-        void cloudRepo.saveSettings(authRef.current.uid, next).catch(() => {});
-      }
-      return { ...prev, settings: next };
-    });
-  }, []);
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<UserSettings>) => {
+      setWorkspace((prev) => {
+        const next: UserSettings = {
+          ...prev.settings,
+          ...patch,
+          updatedAt: new Date().toISOString(),
+        };
+        if (isCloudWritableRef.current && authRef.current.uid) {
+          void cloudRepo.saveSettings(authRef.current.uid, next).then(markCloudSynced).catch(reportCloudWriteError);
+        }
+        return { ...prev, settings: next };
+      });
+    },
+    [markCloudSynced, reportCloudWriteError],
+  );
 
   const handleUpdateProfile = useCallback(
     (patch: Partial<{ preferredName: string; theme: ThemeMode; uiLanguage: UILanguage }>) => {
+      const currentProfile = workspaceRef.current.profile;
       setWorkspace((prev) => ({
         ...prev,
         profile: { ...prev.profile, ...patch, updatedAt: new Date().toISOString() },
       }));
       if (isCloudWritableRef.current && authRef.current.uid) {
-        void cloudRepo.updateProfile(authRef.current.uid, patch).catch(() => {});
+        void cloudRepo
+          .updateProfile(authRef.current.uid, patch, currentProfile)
+          .then(markCloudSynced)
+          .catch(reportCloudWriteError);
       }
     },
-    [],
+    [markCloudSynced, reportCloudWriteError],
   );
 
-  const handleRenameConversation = useCallback((id: string, title: string) => {
-    const cleaned = normalizeConversationTitle(title, workspaceRef.current.profile.uiLanguage);
-    setWorkspace((prev) => ({
-      ...prev,
-      conversations: prev.conversations.map((c) =>
-        c.id === id ? { ...c, title: cleaned, updatedAt: new Date().toISOString() } : c,
-      ),
-    }));
-    if (isCloudWritableRef.current && authRef.current.uid) {
-      void cloudRepo.updateConversation(authRef.current.uid, id, { title: cleaned }).catch(() => {});
-    }
-  }, []);
-
-  const handleDeleteConversation = useCallback((id: string) => {
-    setWorkspace((prev) => {
-      const nextMsgs = { ...prev.messagesByConv };
-      delete nextMsgs[id];
-      return {
+  const handleRenameConversation = useCallback(
+    (id: string, title: string) => {
+      const cleaned = normalizeConversationTitle(title, workspaceRef.current.profile.uiLanguage);
+      setWorkspace((prev) => ({
         ...prev,
-        conversations: prev.conversations.filter((c) => c.id !== id),
-        messagesByConv: nextMsgs,
-      };
-    });
-    if (activeConvIdRef.current === id) {
-      setActiveConversationId(null);
-    }
-    if (isCloudWritableRef.current && authRef.current.uid) {
-      void cloudRepo.deleteConversation(authRef.current.uid, id).catch(() => {});
-    }
-  }, []);
+        conversations: prev.conversations.map((c) =>
+          c.id === id ? { ...c, title: cleaned, updatedAt: new Date().toISOString() } : c,
+        ),
+      }));
+      if (isCloudWritableRef.current && authRef.current.uid) {
+        void cloudRepo
+          .updateConversation(authRef.current.uid, id, { title: cleaned })
+          .then(markCloudSynced)
+          .catch(reportCloudWriteError);
+      }
+    },
+    [markCloudSynced, reportCloudWriteError],
+  );
 
-  const handleToggleMemoryPin = useCallback((id: string) => {
-    const target = workspaceRef.current.memories.find((m) => m.id === id);
-    if (!target) return;
-    const nextPinned = !target.pinned;
-    setWorkspace((prev) => ({
-      ...prev,
-      memories: prev.memories.map((m) =>
-        m.id === id ? { ...m, pinned: nextPinned, updatedAt: new Date().toISOString() } : m,
-      ),
-    }));
-    if (isCloudWritableRef.current && authRef.current.uid) {
-      void cloudRepo.toggleMemoryPin(authRef.current.uid, id, nextPinned).catch(() => {});
-    }
-  }, []);
+  const handleDeleteConversation = useCallback(
+    (id: string) => {
+      setWorkspace((prev) => {
+        const nextMsgs = { ...prev.messagesByConv };
+        delete nextMsgs[id];
+        return {
+          ...prev,
+          conversations: prev.conversations.filter((c) => c.id !== id),
+          messagesByConv: nextMsgs,
+        };
+      });
+      if (activeConvIdRef.current === id) {
+        setActiveConversationId(null);
+      }
+      if (isCloudWritableRef.current && authRef.current.uid) {
+        void cloudRepo.deleteConversation(authRef.current.uid, id).then(markCloudSynced).catch(reportCloudWriteError);
+      }
+    },
+    [markCloudSynced, reportCloudWriteError],
+  );
 
-  const handleDeleteMemory = useCallback((id: string) => {
-    setWorkspace((prev) => ({
-      ...prev,
-      memories: prev.memories.filter((m) => m.id !== id),
-    }));
-    if (isCloudWritableRef.current && authRef.current.uid) {
-      void cloudRepo.deleteMemory(authRef.current.uid, id).catch(() => {});
-    }
-  }, []);
+  const handleToggleMemoryPin = useCallback(
+    (id: string) => {
+      const target = workspaceRef.current.memories.find((m) => m.id === id);
+      if (!target) return;
+      const nextPinned = !target.pinned;
+      setWorkspace((prev) => ({
+        ...prev,
+        memories: prev.memories.map((m) =>
+          m.id === id ? { ...m, pinned: nextPinned, updatedAt: new Date().toISOString() } : m,
+        ),
+      }));
+      if (isCloudWritableRef.current && authRef.current.uid) {
+        void cloudRepo
+          .toggleMemoryPin(authRef.current.uid, id, nextPinned)
+          .then(markCloudSynced)
+          .catch(reportCloudWriteError);
+      }
+    },
+    [markCloudSynced, reportCloudWriteError],
+  );
+
+  const handleDeleteMemory = useCallback(
+    (id: string) => {
+      setWorkspace((prev) => ({
+        ...prev,
+        memories: prev.memories.filter((m) => m.id !== id),
+      }));
+      if (isCloudWritableRef.current && authRef.current.uid) {
+        void cloudRepo.deleteMemory(authRef.current.uid, id).then(markCloudSynced).catch(reportCloudWriteError);
+      }
+    },
+    [markCloudSynced, reportCloudWriteError],
+  );
 
   const handleExtractFromActiveChat = useCallback(async (): Promise<number> => {
     if (activeMessages.length === 0) return 0;
@@ -742,7 +914,7 @@ export default function App() {
   })();
 
   return (
-    <div className="min-h-dvh h-dvh flex bg-[#F6F7FB] dark:bg-[#080B12] text-slate-900 dark:text-[#EEF2FF] overflow-hidden">
+    <div className="min-h-dvh h-dvh flex rafiq-stage-bg text-[#0b1a2e] dark:text-[#e8f3ff] overflow-hidden">
       <Sidebar
         t={t}
         lang={lang}
@@ -764,11 +936,12 @@ export default function App() {
         onDeleteConversation={handleDeleteConversation}
         authState={authState}
         preferredName={workspace.profile.preferredName}
+        syncStatus={syncStatus}
       />
 
       <div className="flex-1 min-w-0 flex flex-col h-dvh">
         {/* Clean compact top bar (56px height) */}
-        <header className="h-14 shrink-0 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/[0.07] bg-[#F6F7FB]/90 dark:bg-[#080B12]/90 backdrop-blur-sm flex items-center justify-between gap-4">
+        <header className="h-14 shrink-0 px-4 sm:px-6 border-b border-[#2f7fe0]/18 dark:border-[#78b4e6]/20 bg-white/65 dark:bg-[#06101e]/55 backdrop-blur-md flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -817,6 +990,14 @@ export default function App() {
               liveActive={voice.liveActive}
               muted={voice.muted}
               onToggleMute={() => voice.setMuted((m) => !m)}
+              speakerMuted={speakerMuted}
+              onToggleSpeakerMute={() =>
+                setSpeakerMuted((prev) => {
+                  const next = !prev;
+                  if (next) voice.stopTtsPlayback();
+                  return next;
+                })
+              }
               liveInputTranscript={voice.liveInputTranscript}
               liveOutputTranscript={voice.liveOutputTranscript}
               isStreaming={isStreaming}
@@ -896,6 +1077,10 @@ export default function App() {
               lang={lang}
               theme={theme}
               authState={authState}
+              syncStatus={syncStatus}
+              syncError={syncError}
+              syncNotice={syncNotice}
+              lastSyncedAt={lastSyncedAt}
               preferredName={workspace.profile.preferredName}
               sessions={workspace.sessions}
               onSavePreferredName={(name) => handleUpdateProfile({ preferredName: name })}
@@ -903,8 +1088,30 @@ export default function App() {
               onChangeLang={(nextLang) => handleUpdateProfile({ uiLanguage: nextLang })}
               onRetryHydration={() => {
                 if (auth.currentUser) {
-                  void runCloudHydration(auth.currentUser);
+                  void runCloudHydration(auth.currentUser, {
+                    preserveActive: true,
+                    pushCurrentWorkspace: true,
+                  });
                 }
+              }}
+              onRefreshVerification={async () => {
+                const refreshed = await firebaseAuthActions.reloadCurrentUser();
+                if (!refreshed) return false;
+                if (refreshed.emailVerified) {
+                  dispatchAuth({
+                    type: 'AUTH_SIGNED_IN',
+                    uid: refreshed.uid,
+                    email: refreshed.email,
+                    displayName: refreshed.displayName ?? '',
+                    emailVerified: true,
+                  });
+                  await runCloudHydration(refreshed, {
+                    preserveActive: true,
+                    pushCurrentWorkspace: false,
+                  });
+                  return true;
+                }
+                return false;
               }}
               onSignOut={async () => {
                 voice.stopLiveVoice();

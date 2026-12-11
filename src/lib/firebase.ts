@@ -11,14 +11,36 @@ import {
   signOut,
   deleteUser,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreClient(): Firestore {
+  try {
+    // Auto-detect long polling avoids silent offline stalls inside sandboxed iframes or strict proxies.
+    return initializeFirestore(
+      app,
+      { experimentalAutoDetectLongPolling: true },
+      firebaseConfig.firestoreDatabaseId,
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreClient();
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const FIREBASE_QUOTA_UPGRADE_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data?openUpgradeDialog=true`;
 
 export enum OperationType {
   CREATE = 'create',
@@ -101,6 +123,12 @@ export const firebaseAuthActions = {
     if (!auth.currentUser) throw new Error('Not signed in.');
     await sendEmailVerification(auth.currentUser);
   },
+  reloadCurrentUser: async () => {
+    if (!auth.currentUser) return null;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    return auth.currentUser;
+  },
   resetPassword: (email: string) => sendPasswordResetEmail(auth, email.trim()),
   logOut: () => signOut(auth),
   deleteCurrentUser: async () => {
@@ -123,6 +151,20 @@ export function mapAuthErrorMessage(error: unknown, lang: 'ar' | 'en'): string {
       return isAr
         ? 'حظر المتصفح النافذة المنبثقة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.'
         : 'Your browser blocked the sign-in popup. Please allow popups and retry.';
+    case 'auth/unauthorized-domain': {
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      return isAr
+        ? `النطاق الحالي (${host}) غير مضاف ضمن النطاقات المصرّح بها في إعدادات المصادقة لمشروع Firebase.`
+        : `This domain (${host}) is not listed under Authorized domains in Firebase Authentication settings.`;
+    }
+    case 'auth/network-request-failed':
+      return isAr
+        ? 'تعذّر الاتصال بخدمة تسجيل الدخول. تحقّق من اتصالك بالإنترنت ثم أعد المحاولة.'
+        : 'Could not reach the sign-in service. Check your connection and try again.';
+    case 'auth/web-storage-unsupported':
+      return isAr
+        ? 'المتصفح يمنع تخزين الجلسة في هذه النافذة. فعّل ملفات تعريف الارتباط أو افتح التطبيق في تبويب مستقل.'
+        : 'Browser storage is blocked in this frame. Enable storage/cookies or open the app in a separate tab.';
     case 'auth/operation-not-allowed':
       return isAr
         ? 'تسجيل الدخول بالبريد الإلكتروني وكلمة المرور غير مفعّل بعد في مشروع Firebase. يمكنك المتابعة بحساب Google أو تفعيل Email/Password من Firebase Console → Authentication.'
@@ -152,4 +194,29 @@ export function mapAuthErrorMessage(error: unknown, lang: 'ar' | 'en'): string {
         ? 'تعذّر إتمام عملية المصادقة. يرجى المحاولة مرة أخرى.'
         : 'Authentication could not be completed. Please try again.';
   }
+}
+
+export function mapFirestoreSyncError(error: unknown, lang: 'ar' | 'en'): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const lower = raw.toLowerCase();
+  const isAr = lang === 'ar';
+
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+    return isAr
+      ? `تم بلوغ الحد اليومي المجاني لقاعدة البيانات السحابية. يتجدد الحد غداً، أو يمكنك الترقية من: ${FIREBASE_QUOTA_UPGRADE_URL}`
+      : `Daily free cloud database quota reached. It resets tomorrow, or upgrade here: ${FIREBASE_QUOTA_UPGRADE_URL}`;
+  }
+  if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+    return isAr
+      ? 'تم رفض المزامنة بسبب صلاحيات الوصول. تأكّد من تفعيل بريدك الإلكتروني ثم اضغط على «مزامنة الآن».'
+      : 'Sync was denied by database permissions. Verify your email address and tap Sync now.';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return isAr
+      ? 'لا يمكن الوصول إلى السحابة حالياً. تبقى محادثاتك محفوظة محلياً وستُعاد المزامنة عند عودة الاتصال.'
+      : 'Cloud storage is temporarily unreachable. Your work stays safe here and will sync once connected.';
+  }
+  return isAr
+    ? 'أنت مسجّل الدخول، لكن تعذّر إكمال المزامنة السحابية الآن. يمكنك إعادة المحاولة دون فقدان جلستك.'
+    : 'You remain signed in, though cloud sync hit a temporary issue. Retry whenever ready.';
 }

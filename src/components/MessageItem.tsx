@@ -71,7 +71,7 @@ export function MessageItem({
   if (isUser) {
     return (
       <article className="flex flex-col items-end">
-        <div className="max-w-[85%] sm:max-w-[74%] rounded-2xl px-4 py-3 bg-indigo-600 text-white text-[0.95rem] leading-relaxed whitespace-pre-wrap break-words">
+        <div className="max-w-[85%] sm:max-w-[74%] rounded-2xl px-4 py-3 bg-gradient-to-br from-[#3b86e6] to-[#2567c2] text-white text-[0.96rem] leading-relaxed whitespace-pre-wrap break-words shadow-sm">
           {message.content}
         </div>
         <div className="mt-1.5 px-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -111,7 +111,7 @@ export function MessageItem({
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-indigo-600 dark:text-indigo-400 underline underline-offset-4 hover:opacity-80"
+                  className="text-[#1659ad] dark:text-[#5ec8ff] underline underline-offset-4 hover:opacity-80"
                 >
                   {children}
                 </a>
@@ -130,10 +130,10 @@ export function MessageItem({
             type="button"
             onClick={() => onSpeak(message.content, message.id)}
             aria-label={isPlaying ? t.stopAudio : `${t.listen}`}
-            className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a45a] ${
               isPlaying
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06]'
+                ? 'bg-[#2f7fe0] text-white'
+                : 'text-slate-500 dark:text-[#8fa7c2] hover:text-[#0b1a2e] dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1e3452]/60'
             }`}
           >
             {isLoadingAudio ? (
@@ -171,7 +171,7 @@ export function MessageItem({
             className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             {savedMem ? (
-              <BookmarkCheck className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+              <BookmarkCheck className="h-3.5 w-3.5 text-[#2f7fe0] dark:text-[#5ec8ff]" />
             ) : (
               <BookmarkPlus className="h-3.5 w-3.5" />
             )}

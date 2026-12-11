@@ -2,8 +2,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-display: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Tajawal", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Tajawal", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -32,6 +32,112 @@
   }
 }
 
+/* Signature atmospheric midnight-navy + warm gold + sky-cyan backdrop */
+.rafiq-stage-bg {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(201, 164, 90, 0.16), transparent 45%),
+    radial-gradient(circle at 15% 30%, rgba(47, 127, 224, 0.12), transparent 50%),
+    linear-gradient(180deg, #f1f7fd, #e3eef9);
+}
+
+.dark .rafiq-stage-bg {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(201, 164, 90, 0.22), transparent 45%),
+    radial-gradient(circle at 15% 30%, rgba(94, 200, 255, 0.16), transparent 50%),
+    linear-gradient(180deg, #0b1a2e, #06101e);
+}
+
+.rafiq-glass {
+  border: 1px solid rgba(47, 127, 224, 0.22);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.dark .rafiq-glass {
+  border: 1px solid rgba(120, 180, 230, 0.28);
+  background: rgba(30, 52, 82, 0.55);
+  backdrop-filter: blur(10px);
+}
+
+.rafiq-avatar-glow {
+  filter: drop-shadow(0 0 22px rgba(47, 127, 224, 0.24));
+}
+
+.dark .rafiq-avatar-glow {
+  filter: drop-shadow(0 0 28px rgba(94, 200, 255, 0.35));
+}
+
+.rafiq-status-glow {
+  color: #1659ad;
+  text-shadow: 0 0 14px rgba(47, 127, 224, 0.22);
+}
+
+.dark .rafiq-status-glow {
+  color: #a8e2ff;
+  text-shadow: 0 0 18px rgba(94, 200, 255, 0.6);
+}
+
+.rafiq-mic-btn {
+  background: radial-gradient(circle at 40% 30%, #7fd0ff, #2f7fe0 70%);
+  box-shadow:
+    0 0 0 8px rgba(94, 200, 255, 0.14),
+    0 0 0 18px rgba(94, 200, 255, 0.08),
+    0 0 36px rgba(47, 127, 224, 0.42);
+}
+
+.dark .rafiq-mic-btn {
+  box-shadow:
+    0 0 0 8px rgba(94, 200, 255, 0.12),
+    0 0 0 18px rgba(94, 200, 255, 0.07),
+    0 0 40px rgba(94, 200, 255, 0.5);
+}
+
+.rafiq-mic-listening {
+  animation: rafiq-pulse 1.4s ease-in-out infinite;
+}
+
+.rafiq-mouth {
+  transform-origin: 100px 124px;
+  transition: transform 0.14s ease-out;
+}
+
+.rafiq-avatar-speaking .rafiq-mouth {
+  animation: rafiq-talk 0.42s ease-in-out infinite alternate;
+}
+
+.rafiq-eyes {
+  transform-origin: 100px 98px;
+  animation: rafiq-blink 5.4s ease-in-out infinite;
+}
+
+.rafiq-earpiece-active {
+  animation: rafiq-ear-pulse 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes rafiq-talk {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.42); }
+}
+
+@keyframes rafiq-pulse {
+  50% {
+    box-shadow:
+      0 0 0 12px rgba(94, 200, 255, 0.2),
+      0 0 0 28px rgba(94, 200, 255, 0.06),
+      0 0 60px rgba(94, 200, 255, 0.72);
+  }
+}
+
+@keyframes rafiq-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.08); }
+}
+
+@keyframes rafiq-ear-pulse {
+  from { opacity: 0.78; }
+  to { opacity: 1; }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -39,16 +145,16 @@
 /* Subtle bespoke scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+  scrollbar-color: rgba(120, 180, 230, 0.34) transparent;
 }
 
 .dark * {
-  scrollbar-color: rgba(148, 163, 184, 0.18) transparent;
+  scrollbar-color: rgba(120, 180, 230, 0.22) transparent;
 }
 
 /* Safe prose layout for streamed assistant markdown */
 .rafiq-prose {
-  font-size: 0.96875rem;
+  font-size: 0.98rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
@@ -61,7 +167,7 @@
 .rafiq-prose pre + p,
 .rafiq-prose p + pre,
 .rafiq-prose blockquote + p {
-  margin-top: 0.75rem;
+  margin-top: 0.7rem;
 }
 
 .rafiq-prose ul,
@@ -78,15 +184,15 @@
 }
 
 .rafiq-prose li + li {
-  margin-top: 0.35rem;
+  margin-top: 0.3rem;
 }
 
 .rafiq-prose h1,
 .rafiq-prose h2,
 .rafiq-prose h3 {
-  font-weight: 600;
-  margin-top: 1.15rem;
-  margin-bottom: 0.45rem;
+  font-weight: 700;
+  margin-top: 1.05rem;
+  margin-bottom: 0.4rem;
 }
 
 .rafiq-prose h1 { font-size: 1.25rem; }
@@ -98,7 +204,7 @@
   font-size: 0.85em;
   padding: 0.12rem 0.38rem;
   border-radius: 0.375rem;
-  background-color: rgba(99, 102, 241, 0.1);
+  background-color: rgba(94, 200, 255, 0.14);
 }
 
 .rafiq-prose pre {
@@ -107,9 +213,9 @@
   overflow-x: auto;
   border-radius: 0.75rem;
   padding: 0.9rem 1rem;
-  background-color: #0d121f;
-  color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background-color: #040c18;
+  color: #e8f3ff;
+  border: 1px solid rgba(120, 180, 230, 0.24);
 }
 
 .rafiq-prose pre code {
@@ -123,8 +229,8 @@
 .rafiq-prose blockquote {
   padding: 0.6rem 0.95rem;
   border-radius: 0.625rem;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background-color: rgba(148, 163, 184, 0.06);
+  border: 1px solid rgba(120, 180, 230, 0.28);
+  background-color: rgba(94, 200, 255, 0.08);
 }
 
 .rafiq-prose table {
@@ -137,7 +243,7 @@
 .rafiq-prose th,
 .rafiq-prose td {
   padding: 0.5rem 0.7rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  border-bottom: 1px solid rgba(120, 180, 230, 0.22);
   text-align: start;
 }
 

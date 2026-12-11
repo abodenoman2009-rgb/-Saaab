@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -14,6 +15,12 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { extractKeywords } from '../../packages/shared/memorySearch';
+import {
+  isCustomizedSettings,
+  mergeMessagesByIdAsc,
+  mergeRecordsByIdDesc,
+  selectGuestItemsToUpload,
+} from '../../packages/shared/sync';
 import {
   createDefaultSettings,
   type ApiUsageEntry,
@@ -163,6 +170,95 @@ export function saveGuestWorkspace(snapshot: WorkspaceSnapshot): void {
   }
 }
 
+export function clearGuestWorkspace(): void {
+  try {
+    window.localStorage.removeItem(GUEST_STORAGE_KEY);
+  } catch {
+    // ignore storage restriction errors
+  }
+}
+
+function mapConversationDoc(uid: string, id: string, d: Record<string, unknown>): Conversation {
+  return {
+    id,
+    userId: uid,
+    title: String(d.title ?? 'محادثة'),
+    lastMessagePreview: String(d.lastMessagePreview ?? ''),
+    lastMode: d.lastMode === 'voice' || d.lastMode === 'mixed' ? d.lastMode : 'text',
+    messageCount: typeof d.messageCount === 'number' ? d.messageCount : 0,
+    archived: Boolean(d.archived ?? false),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+function mapMemoryDoc(uid: string, id: string, d: Record<string, unknown>): MemoryItem {
+  const category = String(d.category ?? 'fact');
+  return {
+    id,
+    userId: uid,
+    category: (['identity', 'preference', 'goal', 'project', 'fact'].includes(category)
+      ? category
+      : 'fact') as MemoryItem['category'],
+    content: String(d.content ?? ''),
+    source: d.source === 'assistant' || d.source === 'conversation' ? d.source : 'manual',
+    pinned: Boolean(d.pinned ?? false),
+    keywords: Array.isArray(d.keywords) ? d.keywords.map(String).slice(0, 12) : [],
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+function mapSettingsDoc(uid: string, d: Record<string, unknown>): UserSettings {
+  const base = createDefaultSettings(uid);
+  const dialect = String(d.arabicDialect ?? 'ar-MSA');
+  return {
+    ...base,
+    voiceId: String(d.voiceId ?? base.voiceId),
+    voiceProvider: 'gemini',
+    speechRate: typeof d.speechRate === 'number' ? d.speechRate : base.speechRate,
+    volume: typeof d.volume === 'number' ? d.volume : base.volume,
+    languageMode: d.languageMode === 'ar' || d.languageMode === 'en' ? d.languageMode : 'auto',
+    arabicDialect: (['ar-MSA', 'ar-Gulf', 'ar-Levantine', 'ar-Egyptian', 'ar-Maghrebi'].includes(dialect)
+      ? dialect
+      : 'ar-MSA') as UserSettings['arabicDialect'],
+    toneStyle: d.toneStyle === 'friendly' || d.toneStyle === 'focused' ? d.toneStyle : 'balanced',
+    thinkingMode: d.thinkingMode === 'deep' ? 'deep' : 'fast',
+    continuousVoice: Boolean(d.continuousVoice ?? true),
+    interruptible: Boolean(d.interruptible ?? true),
+    autoSpeakReplies: Boolean(d.autoSpeakReplies ?? false),
+    memoryEnabled: Boolean(d.memoryEnabled ?? true),
+    noiseSuppression: Boolean(d.noiseSuppression ?? true),
+    saveAudioConsent: Boolean(d.saveAudioConsent ?? false),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+function mapMessageDoc(
+  uid: string,
+  conversationId: string,
+  id: string,
+  d: Record<string, unknown>,
+): Message {
+  return {
+    id,
+    userId: uid,
+    conversationId,
+    role: d.role === 'assistant' ? 'assistant' : 'user',
+    content: String(d.content ?? ''),
+    mode: d.mode === 'voice' ? 'voice' : 'text',
+    language: String(d.language ?? 'ar'),
+    voiceId: typeof d.voiceId === 'string' ? d.voiceId : undefined,
+    tokenCount: Number(d.tokenCount ?? 0),
+    createdAt: toIso(d.createdAt),
+  };
+}
+
+export interface HydrateCloudResult {
+  snapshot: WorkspaceSnapshot;
+  isNewAccount: boolean;
+}
+
 export async function hydrateCloudWorkspace(params: {
   uid: string;
   email: string;
@@ -170,10 +266,11 @@ export async function hydrateCloudWorkspace(params: {
   emailVerified: boolean;
   fallbackTheme: ThemeMode;
   fallbackLang: UILanguage;
-}): Promise<WorkspaceSnapshot> {
+}): Promise<HydrateCloudResult> {
   const { uid, email, displayName, emailVerified, fallbackTheme, fallbackLang } = params;
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
+  let isNewAccount = false;
 
   let profile: UserProfile;
   try {
@@ -192,6 +289,7 @@ export async function hydrateCloudWorkspace(params: {
         updatedAt: toIso(d.updatedAt),
       };
     } else {
+      isNewAccount = true;
       const now = new Date().toISOString();
       profile = {
         userId: uid,
@@ -387,14 +485,223 @@ export async function hydrateCloudWorkspace(params: {
   }).sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
 
   return {
-    profile,
-    settings,
-    conversations,
-    messagesByConv: {},
-    memories,
-    usage,
-    sessions,
+    snapshot: {
+      profile,
+      settings,
+      conversations,
+      messagesByConv: {},
+      memories,
+      usage,
+      sessions,
+    },
+    isNewAccount,
   };
+}
+
+export interface MigrationSummary {
+  merged: WorkspaceSnapshot;
+  uploadedConversations: number;
+  uploadedMemories: number;
+  hadErrors: boolean;
+}
+
+export async function syncLocalWorkspaceToCloud(params: {
+  uid: string;
+  local: WorkspaceSnapshot;
+  cloud: WorkspaceSnapshot;
+  isNewAccount: boolean;
+}): Promise<MigrationSummary> {
+  const { uid, local, cloud, isNewAccount } = params;
+  const plan = selectGuestItemsToUpload({
+    uid,
+    localConversations: local.conversations,
+    localMessagesByConv: local.messagesByConv,
+    localMemories: local.memories,
+    localUsage: local.usage,
+    cloudConversations: cloud.conversations,
+    cloudMemories: cloud.memories,
+    cloudUsage: cloud.usage,
+    idFactory: generateSafeId,
+  });
+
+  let hadErrors = false;
+  let uploadedConversations = 0;
+  let uploadedMemories = 0;
+  const uploadedMessagesByConv: Record<string, Message[]> = { ...cloud.messagesByConv };
+
+  for (const conv of plan.conversations) {
+    try {
+      await cloudRepo.createConversation(uid, conv);
+      uploadedConversations += 1;
+      const convMsgs = plan.messages.filter((m) => m.conversationId === conv.id);
+      for (const msg of convMsgs) {
+        try {
+          await cloudRepo.addMessage(uid, msg);
+        } catch {
+          hadErrors = true;
+        }
+      }
+      uploadedMessagesByConv[conv.id] = mergeMessagesByIdAsc(
+        convMsgs,
+        uploadedMessagesByConv[conv.id] ?? [],
+        200,
+      );
+    } catch {
+      hadErrors = true;
+    }
+  }
+
+  for (const mem of plan.memories) {
+    try {
+      await cloudRepo.addMemory(uid, mem);
+      uploadedMemories += 1;
+    } catch {
+      hadErrors = true;
+    }
+  }
+
+  for (const entry of plan.usage) {
+    try {
+      await cloudRepo.addUsage(uid, entry);
+    } catch {
+      hadErrors = true;
+    }
+  }
+
+  let mergedProfile = cloud.profile;
+  if (!cloud.profile.preferredName && local.profile.preferredName.trim()) {
+    const nextName = local.profile.preferredName.trim().slice(0, 80);
+    mergedProfile = { ...cloud.profile, preferredName: nextName };
+    try {
+      await cloudRepo.updateProfile(uid, { preferredName: nextName }, mergedProfile);
+    } catch {
+      hadErrors = true;
+    }
+  }
+
+  let mergedSettings = cloud.settings;
+  if (isNewAccount && isCustomizedSettings(local.settings)) {
+    mergedSettings = { ...local.settings, userId: uid };
+    try {
+      await cloudRepo.saveSettings(uid, mergedSettings);
+    } catch {
+      hadErrors = true;
+    }
+  }
+
+  return {
+    merged: {
+      profile: mergedProfile,
+      settings: mergedSettings,
+      conversations: mergeRecordsByIdDesc(
+        cloud.conversations,
+        plan.conversations,
+        (c) => c.updatedAt,
+        40,
+      ),
+      messagesByConv: uploadedMessagesByConv,
+      memories: mergeRecordsByIdDesc(cloud.memories, plan.memories, (m) => m.updatedAt, 100),
+      usage: mergeRecordsByIdDesc(cloud.usage, plan.usage, (u) => u.createdAt, 60),
+      sessions: cloud.sessions,
+    },
+    uploadedConversations,
+    uploadedMemories,
+    hadErrors,
+  };
+}
+
+export function subscribeCloudWorkspace(
+  uid: string,
+  handlers: {
+    onConversations: (conversations: Conversation[]) => void;
+    onMemories: (memories: MemoryItem[]) => void;
+    onSettings: (settings: UserSettings) => void;
+    onSynced: () => void;
+    onError: (error: unknown) => void;
+  },
+): () => void {
+  const reportListenerError = (error: unknown, op: OperationType, path: string) => {
+    try {
+      handleFirestoreError(error, op, path);
+    } catch (wrapped) {
+      handlers.onError(wrapped);
+    }
+  };
+
+  const convPath = `users/${uid}/conversations`;
+  const unsubConvs = onSnapshot(
+    query(collection(db, 'users', uid, 'conversations'), where('userId', '==', uid), limit(40)),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapConversationDoc(uid, d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      handlers.onConversations(list);
+      handlers.onSynced();
+    },
+    (error) => reportListenerError(error, OperationType.LIST, convPath),
+  );
+
+  const memPath = `users/${uid}/memories`;
+  const unsubMems = onSnapshot(
+    query(collection(db, 'users', uid, 'memories'), where('userId', '==', uid), limit(100)),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapMemoryDoc(uid, d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      handlers.onMemories(list);
+      handlers.onSynced();
+    },
+    (error) => reportListenerError(error, OperationType.LIST, memPath),
+  );
+
+  const settingsPath = `users/${uid}/settings/preferences`;
+  const unsubSettings = onSnapshot(
+    doc(db, 'users', uid, 'settings', 'preferences'),
+    (snap) => {
+      if (snap.exists()) {
+        handlers.onSettings(mapSettingsDoc(uid, snap.data() as Record<string, unknown>));
+        handlers.onSynced();
+      }
+    },
+    (error) => reportListenerError(error, OperationType.GET, settingsPath),
+  );
+
+  return () => {
+    unsubConvs();
+    unsubMems();
+    unsubSettings();
+  };
+}
+
+export function subscribeCloudMessages(
+  uid: string,
+  conversationId: string,
+  handlers: {
+    onMessages: (messages: Message[]) => void;
+    onError: (error: unknown) => void;
+  },
+): () => void {
+  const path = `users/${uid}/conversations/${conversationId}/messages`;
+  return onSnapshot(
+    query(
+      collection(db, 'users', uid, 'conversations', conversationId, 'messages'),
+      where('userId', '==', uid),
+      limit(200),
+    ),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapMessageDoc(uid, conversationId, d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      handlers.onMessages(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        handlers.onError(wrapped);
+      }
+    },
+  );
 }
 
 export async function loadCloudMessages(uid: string, conversationId: string): Promise<Message[]> {
@@ -407,22 +714,11 @@ export async function loadCloudMessages(uid: string, conversationId: string): Pr
         limit(200),
       ),
     );
-    const messages: Message[] = snap.docs.map((docSnap) => {
-      const d = docSnap.data();
-      return {
-        id: docSnap.id,
-        userId: uid,
-        conversationId,
-        role: d.role === 'assistant' ? 'assistant' : 'user',
-        content: String(d.content ?? ''),
-        mode: d.mode === 'voice' ? 'voice' : 'text',
-        language: String(d.language ?? 'ar'),
-        voiceId: typeof d.voiceId === 'string' ? d.voiceId : undefined,
-        tokenCount: Number(d.tokenCount ?? 0),
-        createdAt: toIso(d.createdAt),
-      };
-    });
-    return messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return snap.docs
+      .map((docSnap) =>
+        mapMessageDoc(uid, conversationId, docSnap.id, docSnap.data() as Record<string, unknown>),
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -432,15 +728,32 @@ export const cloudRepo = {
   async updateProfile(
     uid: string,
     patch: Partial<Pick<UserProfile, 'displayName' | 'preferredName' | 'theme' | 'uiLanguage'>>,
+    fallbackProfile?: Pick<UserProfile, 'email' | 'displayName' | 'preferredName' | 'theme' | 'uiLanguage'>,
   ) {
     const path = `users/${uid}`;
+    const ref = doc(db, 'users', uid);
     const cleaned: Record<string, unknown> = { updatedAt: serverTimestamp() };
     if (patch.displayName !== undefined) cleaned.displayName = patch.displayName.slice(0, 120);
     if (patch.preferredName !== undefined) cleaned.preferredName = patch.preferredName.slice(0, 80);
     if (patch.theme !== undefined) cleaned.theme = patch.theme;
     if (patch.uiLanguage !== undefined) cleaned.uiLanguage = patch.uiLanguage;
     try {
-      await updateDoc(doc(db, 'users', uid), cleaned);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        await updateDoc(ref, cleaned);
+      } else {
+        await setDoc(ref, {
+          userId: uid,
+          email: (fallbackProfile?.email ?? '').slice(0, 254),
+          displayName: (patch.displayName ?? fallbackProfile?.displayName ?? '').slice(0, 120),
+          preferredName: (patch.preferredName ?? fallbackProfile?.preferredName ?? '').slice(0, 80),
+          theme: patch.theme ?? fallbackProfile?.theme ?? 'dark',
+          uiLanguage: patch.uiLanguage ?? fallbackProfile?.uiLanguage ?? 'ar',
+          role: 'user',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
