@@ -1,0 +1,456 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and presentation preferences for an authenticated Rafiq AI user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "preferredName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"]
+        },
+        "uiLanguage": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "email", "displayName", "preferredName", "theme", "uiLanguage", "role", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Voice synthesis, language/dialect, reasoning depth, and privacy settings per user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voiceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "voiceProvider": {
+          "type": "string",
+          "enum": ["gemini"]
+        },
+        "speechRate": {
+          "type": "number"
+        },
+        "volume": {
+          "type": "number"
+        },
+        "languageMode": {
+          "type": "string",
+          "enum": ["auto", "ar", "en"]
+        },
+        "arabicDialect": {
+          "type": "string",
+          "enum": ["ar-MSA", "ar-Gulf", "ar-Levantine", "ar-Egyptian", "ar-Maghrebi"]
+        },
+        "toneStyle": {
+          "type": "string",
+          "enum": ["balanced", "friendly", "focused"]
+        },
+        "thinkingMode": {
+          "type": "string",
+          "enum": ["fast", "deep"]
+        },
+        "continuousVoice": {
+          "type": "boolean"
+        },
+        "interruptible": {
+          "type": "boolean"
+        },
+        "autoSpeakReplies": {
+          "type": "boolean"
+        },
+        "memoryEnabled": {
+          "type": "boolean"
+        },
+        "noiseSuppression": {
+          "type": "boolean"
+        },
+        "saveAudioConsent": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "voiceId",
+        "voiceProvider",
+        "speechRate",
+        "volume",
+        "languageMode",
+        "arabicDialect",
+        "toneStyle",
+        "thinkingMode",
+        "continuousVoice",
+        "interruptible",
+        "autoSpeakReplies",
+        "memoryEnabled",
+        "noiseSuppression",
+        "saveAudioConsent",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A unified text and voice conversation belonging strictly to a single user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "lastMode": {
+          "type": "string",
+          "enum": ["text", "voice", "mixed"]
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "lastMessagePreview", "lastMode", "messageCount", "archived", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "An individual text or voice transcript turn inside a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["text", "voice"]
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "voiceId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tokenCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "conversationId", "role", "content", "mode", "language", "tokenCount", "createdAt"]
+    },
+    "VoiceSession": {
+      "title": "VoiceSession",
+      "description": "Metadata record of a real-time bidirectional voice session (no raw audio recordings stored).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voiceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini-live"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "ended"]
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "interruptionsCount": {
+          "type": "integer"
+        },
+        "turnCount": {
+          "type": "integer"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "conversationId", "voiceId", "provider", "status", "durationSec", "interruptionsCount", "turnCount", "startedAt", "updatedAt"]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Long-term personal memory explicitly approved or added by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["identity", "preference", "goal", "project", "fact"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "assistant", "conversation"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "keywords": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "category", "content", "source", "pinned", "keywords", "createdAt", "updatedAt"]
+    },
+    "ApiUsageEntry": {
+      "title": "ApiUsageEntry",
+      "description": "Recorded Gemini API usage metric entry for real token and voice cost visibility.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["chat", "tts", "stt", "live", "memory"]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "audioSeconds": {
+          "type": "integer"
+        },
+        "ttsChars": {
+          "type": "integer"
+        },
+        "estimatedCostUsd": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "kind", "model", "inputTokens", "outputTokens", "audioSeconds", "ttsChars", "estimatedCostUsd", "createdAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Active client session record enabling device inspection and revoke-all sign-out.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "deviceLabel", "platform", "revoked", "createdAt", "lastSeenAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Account subscription status metadata reserved for future plans.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["personal"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "plan", "status", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document containing private email and display/theme preferences."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Owner-only user voice, dialect, and privacy preference document (preferences)."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Owner-only unified text and voice conversations."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Owner-only messages belonging to a parent conversation."
+    },
+    "/users/{userId}/voiceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/VoiceSession" },
+      "description": "Owner-only live voice session logs with terminal state locking."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Owner-only long-term personal memory vault items."
+    },
+    "/users/{userId}/apiUsage/{usageId}": {
+      "schema": { "$ref": "#/entities/ApiUsageEntry" },
+      "description": "Owner-only recorded AI and voice usage entries."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Owner-only registered device sessions with revocation lock."
+    },
+    "/users/{userId}/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Owner-only plan placeholder record."
+    }
+  }
+}

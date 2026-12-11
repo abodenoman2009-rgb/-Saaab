@@ -1,0 +1,427 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function conversationExists(userId, conversationId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+    }
+
+    function isValidKeywords(listVal) {
+      return listVal is list
+        && listVal.size() <= 12
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 40));
+    }
+
+    // Entity validation blueprints (never call existing() or diff() here)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'email', 'displayName', 'preferredName',
+          'theme', 'uiLanguage', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'email', 'displayName', 'preferredName',
+          'theme', 'uiLanguage', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.preferredName is string && data.preferredName.size() <= 80
+        && data.theme in ['dark', 'light']
+        && data.uiLanguage in ['ar', 'en']
+        && data.role == 'user'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'voiceId', 'voiceProvider', 'speechRate', 'volume',
+          'languageMode', 'arabicDialect', 'toneStyle', 'thinkingMode',
+          'continuousVoice', 'interruptible', 'autoSpeakReplies',
+          'memoryEnabled', 'noiseSuppression', 'saveAudioConsent', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'voiceId', 'voiceProvider', 'speechRate', 'volume',
+          'languageMode', 'arabicDialect', 'toneStyle', 'thinkingMode',
+          'continuousVoice', 'interruptible', 'autoSpeakReplies',
+          'memoryEnabled', 'noiseSuppression', 'saveAudioConsent', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.voiceId is string && data.voiceId.size() >= 1 && data.voiceId.size() <= 80
+        && data.voiceProvider == 'gemini'
+        && data.speechRate is number && data.speechRate >= 0.7 && data.speechRate <= 1.5
+        && data.volume is number && data.volume >= 0.0 && data.volume <= 1.0
+        && data.languageMode in ['auto', 'ar', 'en']
+        && data.arabicDialect in ['ar-MSA', 'ar-Gulf', 'ar-Levantine', 'ar-Egyptian', 'ar-Maghrebi']
+        && data.toneStyle in ['balanced', 'friendly', 'focused']
+        && data.thinkingMode in ['fast', 'deep']
+        && data.continuousVoice is bool
+        && data.interruptible is bool
+        && data.autoSpeakReplies is bool
+        && data.memoryEnabled is bool
+        && data.noiseSuppression is bool
+        && data.saveAudioConsent is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'title', 'lastMessagePreview', 'lastMode',
+          'messageCount', 'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'title', 'lastMessagePreview', 'lastMode',
+          'messageCount', 'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 280
+        && data.lastMode in ['text', 'voice', 'mixed']
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 50000
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId, conversationId) {
+      return data.keys().hasAll([
+          'userId', 'conversationId', 'role', 'content',
+          'mode', 'language', 'tokenCount', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'conversationId', 'role', 'content',
+          'mode', 'language', 'voiceId', 'tokenCount', 'createdAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.conversationId is string && data.conversationId == conversationId && data.conversationId.size() <= 128
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 16000
+        && data.mode in ['text', 'voice']
+        && data.language is string && data.language.size() <= 24
+        && (!('voiceId' in data) || (data.voiceId is string && data.voiceId.size() <= 80))
+        && data.tokenCount is int && data.tokenCount >= 0 && data.tokenCount <= 500000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVoiceSession(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'conversationId', 'voiceId', 'provider', 'status',
+          'durationSec', 'interruptionsCount', 'turnCount', 'startedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'conversationId', 'voiceId', 'provider', 'status',
+          'durationSec', 'interruptionsCount', 'turnCount', 'startedAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.conversationId is string && isValidId(data.conversationId)
+        && data.voiceId is string && data.voiceId.size() >= 1 && data.voiceId.size() <= 80
+        && data.provider == 'gemini-live'
+        && data.status in ['active', 'ended']
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.interruptionsCount is int && data.interruptionsCount >= 0 && data.interruptionsCount <= 10000
+        && data.turnCount is int && data.turnCount >= 0 && data.turnCount <= 10000
+        && data.startedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemoryItem(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'category', 'content', 'source',
+          'pinned', 'keywords', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'category', 'content', 'source',
+          'pinned', 'keywords', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.category in ['identity', 'preference', 'goal', 'project', 'fact']
+        && data.content is string && data.content.size() >= 2 && data.content.size() <= 600
+        && data.source in ['manual', 'assistant', 'conversation']
+        && data.pinned is bool
+        && isValidKeywords(data.keywords)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiUsage(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'kind', 'model', 'inputTokens', 'outputTokens',
+          'audioSeconds', 'ttsChars', 'estimatedCostUsd', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'kind', 'model', 'inputTokens', 'outputTokens',
+          'audioSeconds', 'ttsChars', 'estimatedCostUsd', 'createdAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.kind in ['chat', 'tts', 'stt', 'live', 'memory']
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && data.inputTokens is int && data.inputTokens >= 0 && data.inputTokens <= 5000000
+        && data.outputTokens is int && data.outputTokens >= 0 && data.outputTokens <= 5000000
+        && data.audioSeconds is int && data.audioSeconds >= 0 && data.audioSeconds <= 86400
+        && data.ttsChars is int && data.ttsChars >= 0 && data.ttsChars <= 200000
+        && data.estimatedCostUsd is number && data.estimatedCostUsd >= 0.0 && data.estimatedCostUsd <= 1000.0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserSession(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'deviceLabel', 'platform', 'revoked', 'createdAt', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'deviceLabel', 'platform', 'revoked', 'createdAt', 'lastSeenAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 120
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 60
+        && data.revoked is bool
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidSubscription(data, userId) {
+      return data.keys().hasAll(['userId', 'plan', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'plan', 'status', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.plan == 'personal'
+        && data.status == 'active'
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection (strictly owner-isolated PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredName', 'email', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['uiLanguage', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredName', 'theme', 'uiLanguage', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Voice, language, and privacy settings
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && settingId == 'preferences' && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && settingId == 'preferences'
+          && isValidUserSettings(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && settingId == 'preferences'
+          && isValidUserSettings(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'voiceId', 'voiceProvider', 'speechRate', 'volume',
+            'languageMode', 'arabicDialect', 'toneStyle', 'thinkingMode',
+            'continuousVoice', 'interruptible', 'autoSpeakReplies',
+            'memoryEnabled', 'noiseSuppression', 'saveAudioConsent', 'updatedAt'
+          ])
+          && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && settingId == 'preferences';
+      }
+
+      // Unified conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(conversationId)
+          && isValidConversation(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(conversationId)
+          && isValidConversation(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['archived', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'lastMessagePreview', 'lastMode', 'messageCount', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastMode', 'messageCount', 'updatedAt'])
+          )
+          && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(conversationId);
+
+        // Messages inside a conversation (append-only, owner deletable)
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId)
+            && isValidMessage(incoming(), userId, conversationId)
+            && incoming().createdAt == request.time
+            && conversationExists(userId, conversationId);
+          allow update: if false;
+          allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      // Live voice session telemetry (terminal lock when status == 'ended')
+      match /voiceSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidVoiceSession(incoming(), userId)
+          && incoming().status == 'active'
+          && incoming().startedAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidVoiceSession(incoming(), userId)
+          && existing().status != 'ended'
+          && incoming().userId == existing().userId
+          && incoming().conversationId == existing().conversationId
+          && incoming().startedAt == existing().startedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationSec', 'interruptionsCount', 'turnCount', 'updatedAt'])
+          && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      }
+
+      // Long-term personal memories
+      match /memories/{memoryId} {
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(memoryId)
+          && isValidMemoryItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(memoryId)
+          && isValidMemoryItem(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['content', 'category', 'keywords', 'updatedAt'])
+          )
+          && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(memoryId);
+      }
+
+      // Recorded API usage logs (append-only, owner deletable)
+      match /apiUsage/{usageId} {
+        allow get: if isValidId(userId) && isValidId(usageId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(usageId)
+          && isValidApiUsage(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userExists(userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(usageId);
+      }
+
+      // Active device sessions (terminal lock when revoked == true)
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidUserSession(incoming(), userId)
+          && incoming().revoked == false
+          && incoming().createdAt == request.time
+          && incoming().lastSeenAt == request.time
+          && userExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidUserSession(incoming(), userId)
+          && existing().revoked == false
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().lastSeenAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt'])
+            || (incoming().revoked == true && incoming().diff(existing()).affectedKeys().hasOnly(['revoked', 'lastSeenAt']))
+          )
+          && userExists(userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      }
+
+      // Subscription placeholder record
+      match /subscriptions/{subId} {
+        allow get: if isValidId(userId) && subId == 'current' && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && subId == 'current'
+          && isValidSubscription(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && subId == 'current';
+      }
+    }
+  }
+}

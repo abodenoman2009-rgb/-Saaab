@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Rafiq AI",
+    "slug": "rafiq-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "supportsTablet": true,
+    "ios": {
+      "bundleIdentifier": "com.rafiqai.companion",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Rafiq AI uses your microphone for live Arabic and English voice conversations."
+      }
+    },
+    "android": {
+      "package": "com.rafiqai.companion",
+      "permissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "extra": {
+      "apiBaseUrl": "https://your-railway-domain.up.railway.app"
+    }
+  }
+}

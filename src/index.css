@@ -1,0 +1,151 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  html:not(.dark) {
+    color-scheme: light;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle bespoke scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.dark * {
+  scrollbar-color: rgba(148, 163, 184, 0.18) transparent;
+}
+
+/* Safe prose layout for streamed assistant markdown */
+.rafiq-prose {
+  font-size: 0.96875rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.rafiq-prose p + p,
+.rafiq-prose p + ul,
+.rafiq-prose p + ol,
+.rafiq-prose ul + p,
+.rafiq-prose ol + p,
+.rafiq-prose pre + p,
+.rafiq-prose p + pre,
+.rafiq-prose blockquote + p {
+  margin-top: 0.75rem;
+}
+
+.rafiq-prose ul,
+.rafiq-prose ol {
+  padding-inline-start: 1.35rem;
+}
+
+.rafiq-prose ul {
+  list-style-type: disc;
+}
+
+.rafiq-prose ol {
+  list-style-type: decimal;
+}
+
+.rafiq-prose li + li {
+  margin-top: 0.35rem;
+}
+
+.rafiq-prose h1,
+.rafiq-prose h2,
+.rafiq-prose h3 {
+  font-weight: 600;
+  margin-top: 1.15rem;
+  margin-bottom: 0.45rem;
+}
+
+.rafiq-prose h1 { font-size: 1.25rem; }
+.rafiq-prose h2 { font-size: 1.1rem; }
+.rafiq-prose h3 { font-size: 1rem; }
+
+.rafiq-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 0.12rem 0.38rem;
+  border-radius: 0.375rem;
+  background-color: rgba(99, 102, 241, 0.1);
+}
+
+.rafiq-prose pre {
+  direction: ltr;
+  text-align: left;
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+  background-color: #0d121f;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.rafiq-prose pre code {
+  padding: 0;
+  background-color: transparent;
+  color: inherit;
+  font-size: 0.825rem;
+  line-height: 1.6;
+}
+
+.rafiq-prose blockquote {
+  padding: 0.6rem 0.95rem;
+  border-radius: 0.625rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background-color: rgba(148, 163, 184, 0.06);
+}
+
+.rafiq-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.rafiq-prose th,
+.rafiq-prose td {
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
