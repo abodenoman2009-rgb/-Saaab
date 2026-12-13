@@ -1,0 +1,75 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-chat: "Readex Pro", "Tajawal", system-ui, sans-serif;
+  --font-name: "Amiri", "Readex Pro", serif;
+  --color-paper: #f6efe6;
+  --color-paper-2: #efe4d6;
+  --color-ink: #2b211b;
+  --color-ink-soft: #7a6a5e;
+  --color-ember: #c8603a;
+  --color-ember-deep: #a94a28;
+  --color-sage: #6f8b6b;
+  --color-cocoa: #16120f;
+  --color-cocoa-2: #221c17;
+  --color-cocoa-3: #2e261f;
+  --color-cream: #f3e9dc;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-chat);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+html.dark body { background: var(--color-cocoa); color: var(--color-cream); }
+html.dark { color-scheme: dark; }
+
+.chat-grain {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 100% 0%, rgba(200, 96, 58, 0.13), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 0% 100%, rgba(111, 139, 107, 0.12), transparent 60%);
+}
+html.dark .chat-grain {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 100% 0%, rgba(200, 96, 58, 0.16), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 0% 100%, rgba(111, 139, 107, 0.1), transparent 60%);
+}
+
+.bubble-in { animation: bubble-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.typing-dot { animation: typing 1.2s infinite ease-in-out; }
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+.sheet-in { animation: sheet-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@media (min-width: 640px) {
+  @keyframes sheet-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+}
+.fade-in { animation: fade-in 0.2s ease both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.prose-chat p { margin: 0 0 0.5em; }
+.prose-chat p:last-child { margin-bottom: 0; }
+.prose-chat ul, .prose-chat ol { margin: 0.25em 0 0.5em; padding-inline-start: 1.2em; }
+.prose-chat ul { list-style: disc; }
+.prose-chat ol { list-style: decimal; }
+.prose-chat strong { font-weight: 600; }
+.prose-chat a { text-decoration: underline; }
+.prose-chat code { font-size: 0.9em; padding: 0 0.25em; border-radius: 0.25em; background: rgba(0,0,0,0.06); }
+
+.scroll-soft { scrollbar-width: thin; scrollbar-color: rgba(122,106,94,0.3) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble-in, .sheet-in, .fade-in, .typing-dot { animation: none; }
+}
