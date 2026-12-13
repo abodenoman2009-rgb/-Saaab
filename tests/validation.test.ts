@@ -23,10 +23,54 @@ test('ttsRequestSchema rejects invalid voice identifiers containing injection ch
 });
 
 test('liveClientMessageSchema validates discriminated union payloads', () => {
-  assert.equal(liveClientMessageSchema.safeParse({ type: 'start', voiceId: 'Charon' }).success, true);
+  const startParsed = liveClientMessageSchema.safeParse({
+    type: 'start',
+    voiceId: 'Charon',
+    interruptible: false,
+  });
+  assert.equal(startParsed.success, true);
+  if (startParsed.success && startParsed.data.type === 'start') {
+    assert.equal(startParsed.data.interruptible, false);
+  }
   assert.equal(liveClientMessageSchema.safeParse({ type: 'audio', data: 'AAAA' }).success, true);
   assert.equal(liveClientMessageSchema.safeParse({ type: 'interrupt' }).success, true);
   assert.equal(liveClientMessageSchema.safeParse({ type: 'unknown' }).success, false);
+});
+
+test('chatStreamRequestSchema accepts attachment-only messages and validates attachment size limits', () => {
+  const imgOnly = chatStreamRequestSchema.safeParse({
+    message: '',
+    attachments: [
+      {
+        name: 'plan.png',
+        mimeType: 'image/png',
+        sizeBytes: 2048,
+        kind: 'image',
+        base64Data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      },
+    ],
+    taskMode: 'ocr',
+  });
+  assert.equal(imgOnly.success, true);
+
+  assert.equal(
+    liveClientMessageSchema.safeParse({
+      type: 'video',
+      data: 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=',
+      mimeType: 'image/jpeg',
+      source: 'camera',
+    }).success,
+    true,
+  );
+  assert.equal(
+    liveClientMessageSchema.safeParse({
+      type: 'mediaContext',
+      label: 'report.pdf',
+      kind: 'pdf',
+      extractedText: 'Summary content',
+    }).success,
+    true,
+  );
 });
 
 test('sanitizeApiError maps provider failures without exposing internal secrets', () => {

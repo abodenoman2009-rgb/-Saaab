@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { BookmarkCheck, BookmarkPlus, Check, Copy, Loader2, Square, Volume2 } from 'lucide-react';
+import { BookmarkCheck, BookmarkPlus, Check, Copy, FileText, Image as ImageIcon, Loader2, Square, Volume2 } from 'lucide-react';
 import type { Dictionary } from '../../packages/shared/i18n';
+import { formatFileSize } from '../../packages/shared/multimodal';
 import type { Message, UILanguage } from '../../packages/shared/types';
 
 interface MessageItemProps {
@@ -72,6 +73,24 @@ export function MessageItem({
     return (
       <article className="flex flex-col items-end">
         <div className="max-w-[85%] sm:max-w-[74%] rounded-2xl px-4 py-3 bg-gradient-to-br from-[#3b86e6] to-[#2567c2] text-white text-[0.96rem] leading-relaxed whitespace-pre-wrap break-words shadow-sm">
+          {message.attachments && message.attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {message.attachments.map((att) => (
+                <span
+                  key={att.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 border border-white/20 px-2 py-0.5 text-[11px] font-medium text-white/95"
+                >
+                  {att.kind === 'image' ? (
+                    <ImageIcon className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <FileText className="h-3 w-3 shrink-0" />
+                  )}
+                  <span className="max-w-[160px] truncate">{att.name}</span>
+                  <span className="opacity-75">· {formatFileSize(att.sizeBytes, lang)}</span>
+                </span>
+              ))}
+            </div>
+          )}
           {message.content}
         </div>
         <div className="mt-1.5 px-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -130,10 +149,10 @@ export function MessageItem({
             type="button"
             onClick={() => onSpeak(message.content, message.id)}
             aria-label={isPlaying ? t.stopAudio : `${t.listen}`}
-            className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a45a] ${
+            className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff] ${
               isPlaying
-                ? 'bg-[#2f7fe0] text-white'
-                : 'text-slate-500 dark:text-[#8fa7c2] hover:text-[#0b1a2e] dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1e3452]/60'
+                ? 'bg-[#3b86e6] text-white'
+                : 'text-slate-500 dark:text-[#98a6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.08]'
             }`}
           >
             {isLoadingAudio ? (
@@ -158,7 +177,7 @@ export function MessageItem({
             type="button"
             onClick={handleCopy}
             aria-label={copied ? t.copied : t.copy}
-            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-[#98a6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff]"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? t.copied : t.copy}</span>
@@ -168,10 +187,10 @@ export function MessageItem({
             type="button"
             onClick={handleRemember}
             aria-label={savedMem ? t.savedToMemory : t.saveToMemory}
-            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-[#98a6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff]"
           >
             {savedMem ? (
-              <BookmarkCheck className="h-3.5 w-3.5 text-[#2f7fe0] dark:text-[#5ec8ff]" />
+              <BookmarkCheck className="h-3.5 w-3.5 text-[#3b86e6] dark:text-[#68bdff]" />
             ) : (
               <BookmarkPlus className="h-3.5 w-3.5" />
             )}

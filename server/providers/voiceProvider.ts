@@ -1,4 +1,13 @@
-import { type LiveServerMessage, Modality, type Session } from '@google/genai';
+import {
+  ActivityHandling,
+  EndSensitivity,
+  type FunctionDeclaration,
+  type LiveServerMessage,
+  Modality,
+  type Session,
+  StartSensitivity,
+  Type,
+} from '@google/genai';
 import {
   buildCompanionSystemInstruction,
   buildTtsStylePrompt,
@@ -6,7 +15,7 @@ import {
   stripMarkdownForSpeech,
 } from '../../packages/shared/persona.ts';
 import {
-  CURATED_MALE_VOICES,
+  CURATED_VOICES,
   DEFAULT_VOICE_ID,
   type ArabicDialect,
   type LanguageMode,
@@ -14,21 +23,45 @@ import {
   type Message,
   type ToneStyle,
   type VoicePreset,
+  type VoiceType,
 } from '../../packages/shared/types.ts';
+import { getVoiceCharacter } from '../../packages/shared/voiceProfiles.ts';
 import { ai, liveAi, MODELS, ttsAi } from './aiProvider.ts';
+
+export const CHANGE_VOICE_TOOL_DECLARATION: FunctionDeclaration = {
+  name: 'change_voice',
+  description:
+    'يغيّر صوت وشخصية المساعد الصوتي المباشر عندما يطلب المستخدم ذلك بأي صياغة عربية أو إنجليزية، مثل: "غيّر صوتك إلى بنت"، "تكلم بصوت امرأة"، "حوّل صوتك لرجل"، "خلي صوتك شاب"، "تكلم بصوت طفل"، "احكي مثل ولد صغير"، "غيّر صوتك إلى طفلة"، "تكلمي بصوت بنت صغيرة"، "switch your voice to male/female/boy/girl". استدعِ هذه الأداة فوراً بالنوع الأقرب لطلب المستخدم.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      voice_type: {
+        type: Type.STRING,
+        enum: ['male', 'female', 'child_boy', 'child_girl'],
+        description:
+          'نوع الصوت المطلوب: male (رجل هادئ ورزين)، female (امرأة أو بنت بصوت ناعم وواضح)، child_boy (طفل ولد مرح وبسيط)، child_girl (طفلة بنت مرحة وبسيطة).',
+      },
+    },
+    required: ['voice_type'],
+  },
+};
 
 export interface SynthesizeOptions {
   voiceId: string;
+  voiceType?: VoiceType;
   toneStyle: ToneStyle;
   language: LanguageMode;
+  signal?: AbortSignal;
 }
 
 export interface LiveSessionOptions {
   voiceId: string;
+  voiceType: VoiceType;
   preferredName?: string;
   languageMode: LanguageMode;
   arabicDialect: ArabicDialect;
   toneStyle: ToneStyle;
+  interruptible?: boolean;
   memories: MemoryItem[];
   recentMessages: Array<Pick<Message, 'role' | 'content' | 'mode'>>;
 }
@@ -60,7 +93,7 @@ class GeminiVoiceProvider implements VoiceProvider {
     }
 
     const merged = new Map<string, VoicePreset>();
-    for (const preset of CURATED_MALE_VOICES) {
+    for (const preset of CURATED_VOICES) {
       merged.set(preset.id.toLowerCase(), preset);
     }
 
@@ -68,7 +101,7 @@ class GeminiVoiceProvider implements VoiceProvider {
       try {
         const res = await liveAi.voices.list({
           type: ['prebuilt'],
-          gender: ['male'],
+          gender: ['female'],
           page_size: 40,
         });
         for (const v of res.voices ?? []) {
@@ -89,9 +122,9 @@ class GeminiVoiceProvider implements VoiceProvider {
             id: v.id,
             displayName: display,
             arabicLabel: display,
-            gender: 'male',
-            toneAr: v.description || 'صوت ذكوري طبيعي متاح عبر مزود Gemini.',
-            toneEn: v.description || 'Natural male prebuilt voice provided by Gemini.',
+            gender: 'female',
+            toneAr: v.description || 'صوت أنثوي طبيعي متاح عبر مزود Gemini.',
+            toneEn: v.description || 'Natural female prebuilt voice provided by Gemini.',
             accent: v.accent ?? undefined,
             pitch: v.pitch ?? undefined,
           });
@@ -121,8 +154,8 @@ class GeminiVoiceProvider implements VoiceProvider {
 
     const detected =
       options.language === 'auto' ? detectLanguage(spokenText, 'ar') : options.language;
-    const style = buildTtsStylePrompt(options.toneStyle, detected);
-    const voiceName = options.voiceId || DEFAULT_VOICE_ID;
+    const style = buildTtsStylePrompt(options.toneStyle, detected, options.voiceType);
+    const voiceName = options.voiceId || getVoiceCharacter(options.voiceType).voiceId || DEFAULT_VOICE_ID;
 
     const response = await ttsAi.models.generateContent({
       model: MODELS.tts,
@@ -138,6 +171,7 @@ class GeminiVoiceProvider implements VoiceProvider {
         },
       ],
       config: {
+        abortSignal: options.signal,
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
@@ -214,6 +248,7 @@ class GeminiVoiceProvider implements VoiceProvider {
 
     const systemInstruction = buildCompanionSystemInstruction({
       preferredName: options.preferredName,
+      voiceType: options.voiceType,
       languageMode: options.languageMode,
       arabicDialect: options.arabicDialect,
       toneStyle: options.toneStyle,
@@ -222,16 +257,33 @@ class GeminiVoiceProvider implements VoiceProvider {
       recentMessages: options.recentMessages,
     });
 
+    const resolvedVoiceName =
+      options.voiceId || getVoiceCharacter(options.voiceType).voiceId || DEFAULT_VOICE_ID;
+
     return liveAi.live.connect({
       model: MODELS.live,
       config: {
         responseModalities: [Modality.AUDIO],
         inputAudioTranscription: {},
         outputAudioTranscription: {},
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            disabled: false,
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+            endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+            prefixPaddingMs: 140,
+            silenceDurationMs: 520,
+          },
+          activityHandling:
+            options.interruptible !== false
+              ? ActivityHandling.START_OF_ACTIVITY_INTERRUPTS
+              : ActivityHandling.NO_INTERRUPTION,
+        },
+        tools: [{ functionDeclarations: [CHANGE_VOICE_TOOL_DECLARATION] }],
         speechConfig: {
           voiceConfig: {
             prebuiltVoiceConfig: {
-              voiceName: options.voiceId || DEFAULT_VOICE_ID,
+              voiceName: resolvedVoiceName,
             },
           },
         },

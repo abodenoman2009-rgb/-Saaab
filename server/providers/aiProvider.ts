@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type, type Part } from '@google/genai';
 import {
   buildCompanionSystemInstruction,
   containsSensitiveInfo,
@@ -10,9 +10,13 @@ import type {
   MemoryCategory,
   MemoryItem,
   Message,
+  MultimodalTaskMode,
   ThinkingMode,
   ToneStyle,
+  VoiceType,
+  WireAttachment,
 } from '../../packages/shared/types.ts';
+import { buildChatUserParts } from '../multimodal.ts';
 
 export const MODELS = {
   chat: 'gemini-4-hydrogen',
@@ -78,6 +82,9 @@ function requireClient(client: GoogleGenAI | null): GoogleGenAI {
 
 export interface StreamChatParams {
   message: string;
+  attachments?: WireAttachment[];
+  taskMode?: MultimodalTaskMode;
+  targetLanguage?: string;
   history: Array<Pick<Message, 'role' | 'content' | 'mode'>>;
   memories: MemoryItem[];
   preferredName?: string;
@@ -85,6 +92,7 @@ export interface StreamChatParams {
   arabicDialect: ArabicDialect;
   toneStyle: ToneStyle;
   thinkingMode: ThinkingMode;
+  voiceType?: VoiceType;
   signal?: AbortSignal;
 }
 
@@ -120,12 +128,26 @@ class GeminiAIProvider implements AIProvider {
     const client = requireClient(ai);
     const systemInstruction = buildCompanionSystemInstruction({
       preferredName: params.preferredName,
+      voiceType: params.voiceType,
       languageMode: params.languageMode,
       arabicDialect: params.arabicDialect,
       toneStyle: params.toneStyle,
       isVoiceSession: false,
       memories: params.memories,
     });
+
+    let userParts: Part[] = [{ text: params.message }];
+    let estimatedUserChars = params.message.length;
+    if (params.attachments && params.attachments.length > 0) {
+      const built = await buildChatUserParts({
+        message: params.message,
+        attachments: params.attachments,
+        taskMode: params.taskMode,
+        targetLanguage: params.targetLanguage,
+      });
+      userParts = built.parts;
+      estimatedUserChars = built.estimatedTextChars;
+    }
 
     const contents = [
       ...params.history.slice(-30).map((turn) => ({
@@ -134,7 +156,7 @@ class GeminiAIProvider implements AIProvider {
       })),
       {
         role: 'user',
-        parts: [{ text: params.message }],
+        parts: userParts,
       },
     ];
 
@@ -142,6 +164,7 @@ class GeminiAIProvider implements AIProvider {
       model: MODELS.chat,
       contents,
       config: {
+        abortSignal: params.signal,
         systemInstruction,
         thinkingConfig: {
           thinkingLevel:
@@ -170,7 +193,7 @@ class GeminiAIProvider implements AIProvider {
       inputTokens =
         estimateTokensRough(systemInstruction) +
         params.history.reduce((sum, item) => sum + estimateTokensRough(item.content), 0) +
-        estimateTokensRough(params.message);
+        Math.ceil(estimatedUserChars / 3);
     }
     if (outputTokens === 0) {
       outputTokens = estimateTokensRough(fullText);

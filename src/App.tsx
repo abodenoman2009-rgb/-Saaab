@@ -14,18 +14,25 @@ import {
 import { INITIAL_AUTH_STATE, reduceAuthState } from '../packages/shared/state';
 import { mergeMessagesByIdAsc, type SyncStatus } from '../packages/shared/sync';
 import {
-  CURATED_MALE_VOICES,
+  CURATED_VOICES,
   type ActiveView,
   type ApiUsageEntry,
+  type AttachmentKind,
+  type AttachmentSummary,
   type Conversation,
   type MemoryCategory,
   type MemoryItem,
   type Message,
+  type MultimodalTaskMode,
+  type PendingAttachment,
   type ThemeMode,
   type UILanguage,
   type UserSettings,
   type VoicePreset,
+  type VoiceType,
 } from '../packages/shared/types';
+import { MAX_ATTACHMENTS_PER_MESSAGE } from '../packages/shared/multimodal';
+import { getVoiceCharacter } from '../packages/shared/voiceProfiles';
 import { AccountView } from './components/AccountView';
 import { CompanionView } from './components/CompanionView';
 import { MemoryView } from './components/MemoryView';
@@ -36,9 +43,16 @@ import { useVoiceEngine } from './hooks/useVoiceEngine';
 import {
   extractMemoriesFromChat,
   fetchVoiceCatalog,
+  inspectMultimodalForVoice,
   streamChatReply,
   type UsagePayload,
 } from './lib/api';
+import {
+  prepareImageForLiveVision,
+  preparePendingAttachment,
+  revokePendingAttachmentUrls,
+  toWireAttachment,
+} from './lib/multimodalClient';
 import {
   auth,
   firebaseAuthActions,
@@ -53,7 +67,10 @@ import {
   hydrateCloudWorkspace,
   loadCloudMessages,
   loadGuestWorkspace,
+  saveChildPitchEnabled,
   saveGuestWorkspace,
+  saveSelectedVoiceId,
+  saveSelectedVoiceType,
   subscribeCloudMessages,
   subscribeCloudWorkspace,
   syncLocalWorkspaceToCloud,
@@ -66,7 +83,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('companion');
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [voices, setVoices] = useState<VoicePreset[]>(CURATED_MALE_VOICES);
+  const [voices, setVoices] = useState<VoicePreset[]>(CURATED_VOICES);
   const [isStreaming, setIsStreaming] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -78,10 +95,24 @@ export default function App() {
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
   const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [taskMode, setTaskMode] = useState<MultimodalTaskMode>('analyze');
+  const [targetLanguage, setTargetLanguage] = useState('English');
+  const [isAnalyzingMedia, setIsAnalyzingMedia] = useState(false);
 
+  const pendingAttachmentsRef = useRef<PendingAttachment[]>(pendingAttachments);
+  pendingAttachmentsRef.current = pendingAttachments;
+  const queuedVoiceMediaRef = useRef<{
+    label: string;
+    kind: AttachmentKind;
+    extractedText?: string;
+    userQuestion?: string;
+    imageBase64Jpeg?: string;
+  } | null>(null);
   const speakerMutedRef = useRef(speakerMuted);
   speakerMutedRef.current = speakerMuted;
   const streamAbortRef = useRef<AbortController | null>(null);
+  const streamRequestIdRef = useRef(0);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
   const activeConvIdRef = useRef(activeConversationId);
@@ -514,10 +545,42 @@ export default function App() {
     [workspace.settings, speakerMuted],
   );
 
+  const handleVoiceChangedByAssistant = useCallback(
+    (voiceType: VoiceType, voiceId: string) => {
+      saveSelectedVoiceType(voiceType);
+      saveSelectedVoiceId(voiceId);
+      setWorkspace((prev) => {
+        const next: UserSettings = {
+          ...prev.settings,
+          voiceType,
+          voiceId,
+          updatedAt: new Date().toISOString(),
+        };
+        if (isCloudWritableRef.current && authRef.current.uid) {
+          void cloudRepo
+            .saveSettings(authRef.current.uid, next)
+            .then(markCloudSynced)
+            .catch(reportCloudWriteError);
+        }
+        return { ...prev, settings: next };
+      });
+    },
+    [markCloudSynced, reportCloudWriteError],
+  );
+
+  const handleBargeInInterrupted = useCallback(() => {
+    streamRequestIdRef.current += 1;
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setIsStreaming(false);
+  }, []);
+
   const voice = useVoiceEngine({
     settings: effectiveVoiceSettings,
     onLiveTurnCommitted: handleLiveTurnCommitted,
     onLiveSessionEnded: handleLiveSessionEnded,
+    onVoiceChangedByAssistant: handleVoiceChangedByAssistant,
+    onBargeInInterrupted: handleBargeInInterrupted,
     onUsageRecorded: recordUsage,
     onError: (msg) => setErrorBanner(msg),
   });
@@ -560,15 +623,188 @@ export default function App() {
     [markCloudSynced, reportCloudWriteError],
   );
 
+  const clearPendingAttachments = useCallback(() => {
+    setPendingAttachments((prev) => {
+      revokePendingAttachmentUrls(prev);
+      return [];
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokePendingAttachmentUrls(pendingAttachmentsRef.current);
+    };
+  }, []);
+
+  // Automatically push queued attachment context once Live Voice finishes connecting
+  useEffect(() => {
+    if (!voice.liveActive || !queuedVoiceMediaRef.current) return;
+    const queued = queuedVoiceMediaRef.current;
+    queuedVoiceMediaRef.current = null;
+    voice.sendLiveMediaContext(queued);
+  }, [voice, voice.liveActive]);
+
+  const handleFilesSelected = useCallback(
+    async (files: FileList | File[], replaceIndex?: number) => {
+      const incoming = Array.from(files);
+      if (incoming.length === 0) return;
+      setErrorBanner(null);
+
+      const uiLang = workspaceRef.current.profile.uiLanguage;
+      const current = pendingAttachmentsRef.current;
+
+      if (typeof replaceIndex === 'number' && replaceIndex >= 0 && replaceIndex < current.length) {
+        const res = await preparePendingAttachment(incoming[0], uiLang, generateSafeId());
+        if (!res.ok) {
+          setErrorBanner(res.error);
+          return;
+        }
+        setPendingAttachments((prev) => {
+          const next = [...prev];
+          const replaced = next[replaceIndex];
+          if (replaced) revokePendingAttachmentUrls([replaced]);
+          next[replaceIndex] = res.attachment;
+          return next;
+        });
+        return;
+      }
+
+      const availableSlots = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - current.length);
+      if (availableSlots === 0) {
+        setErrorBanner(
+          uiLang === 'ar'
+            ? `يمكنك إرفاق ${MAX_ATTACHMENTS_PER_MESSAGE} ملفات بحد أقصى في الرسالة الواحدة.`
+            : `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`,
+        );
+        return;
+      }
+
+      const accepted: PendingAttachment[] = [];
+      for (const file of incoming.slice(0, availableSlots)) {
+        const res = await preparePendingAttachment(file, uiLang, generateSafeId());
+        if (!res.ok) {
+          setErrorBanner(res.error);
+        } else {
+          accepted.push(res.attachment);
+        }
+      }
+      if (accepted.length > 0) {
+        setPendingAttachments((prev) => [...prev, ...accepted].slice(0, MAX_ATTACHMENTS_PER_MESSAGE));
+      }
+    },
+    [],
+  );
+
+  const handleRemoveAttachment = useCallback((id: string) => {
+    setPendingAttachments((prev) => {
+      const removed = prev.filter((item) => item.id === id);
+      if (removed.length > 0) revokePendingAttachmentUrls(removed);
+      return prev.filter((item) => item.id !== id);
+    });
+  }, []);
+
+  const buildVoiceMediaPayload = useCallback(
+    async (attachment: PendingAttachment, userQuestion?: string) => {
+      if (attachment.kind === 'image') {
+        const frame = await prepareImageForLiveVision(attachment, 1024);
+        return {
+          label: attachment.name,
+          kind: 'image' as const,
+          userQuestion,
+          imageBase64Jpeg: frame.base64Jpeg,
+        };
+      }
+      const inspected = await inspectMultimodalForVoice(toWireAttachment(attachment));
+      if (inspected.usage) {
+        recordUsage(inspected.usage);
+      }
+      return {
+        label: inspected.name,
+        kind: inspected.kind,
+        extractedText: inspected.extractedText,
+        userQuestion,
+      };
+    },
+    [recordUsage],
+  );
+
+  const handleDiscussAttachmentVoice = useCallback(
+    async (attachment: PendingAttachment) => {
+      setErrorBanner(null);
+      if (!navigator.onLine) {
+        setErrorBanner(t.offlineBanner);
+        return;
+      }
+      setIsAnalyzingMedia(true);
+      try {
+        const payload = await buildVoiceMediaPayload(attachment);
+        if (voice.liveActive) {
+          voice.sendLiveMediaContext(payload);
+        } else {
+          queuedVoiceMediaRef.current = payload;
+          void voice.startLiveVoice({
+            preferredName: workspaceRef.current.profile.preferredName,
+            memories: workspaceRef.current.memories,
+            recentMessages: (activeConvIdRef.current
+              ? workspaceRef.current.messagesByConv[activeConvIdRef.current] ?? []
+              : []
+            ).slice(-8),
+          });
+        }
+        handleRemoveAttachment(attachment.id);
+      } catch (err) {
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : 'تعذّر تجهيز المرفق للجلسة الصوتية.',
+        );
+      } finally {
+        setIsAnalyzingMedia(false);
+      }
+    },
+    [buildVoiceMediaPayload, handleRemoveAttachment, t.offlineBanner, voice],
+  );
+
   const handleSendMessage = useCallback(
     async (rawText: string) => {
       const text = rawText.trim();
-      if (!text || isStreaming) return;
+      const currentAttachments = pendingAttachmentsRef.current;
+      if (!text && currentAttachments.length === 0) return;
       setErrorBanner(null);
 
-      // Forward straight into active Gemini Live session if user types mid-call
-      if (voice.liveActive && voice.sendLiveText(text)) {
-        return;
+      // Forward text (or attached media + text) straight into active Live session mid-call
+      if (voice.liveActive) {
+        if (currentAttachments.length > 0) {
+          if (!navigator.onLine) {
+            setErrorBanner(t.offlineBanner);
+            return;
+          }
+          setIsAnalyzingMedia(true);
+          try {
+            const first = currentAttachments[0];
+            const payload = await buildVoiceMediaPayload(first, text);
+            voice.sendLiveMediaContext(payload);
+            clearPendingAttachments();
+          } catch (err) {
+            setErrorBanner(
+              err instanceof Error ? err.message : 'تعذّر إرسال المرفق إلى الجلسة الصوتية.',
+            );
+          } finally {
+            setIsAnalyzingMedia(false);
+          }
+          return;
+        }
+        if (text && voice.sendLiveText(text)) {
+          return;
+        }
+      }
+
+      // Cancel any earlier streaming reply or TTS playback immediately when interrupted with a new request
+      const wasStreamingInterrupted = Boolean(streamAbortRef.current);
+      if (streamAbortRef.current) {
+        streamRequestIdRef.current += 1;
+        streamAbortRef.current.abort();
+        streamAbortRef.current = null;
       }
 
       if (!navigator.onLine) {
@@ -576,22 +812,57 @@ export default function App() {
         return;
       }
 
+      const wireAttachments = currentAttachments.map(toWireAttachment);
+      const attachmentSummaries: AttachmentSummary[] | undefined =
+        currentAttachments.length > 0
+          ? currentAttachments.map((a) => ({
+              id: a.id,
+              name: a.name,
+              mimeType: a.mimeType,
+              sizeBytes: a.sizeBytes,
+              kind: a.kind,
+            }))
+          : undefined;
+      const displayContent =
+        text ||
+        (currentAttachments.length === 1
+          ? `[${currentAttachments[0].kind === 'image' ? 'صورة' : 'ملف'}: ${currentAttachments[0].name}]`
+          : `[مرفقات: ${currentAttachments.map((a) => a.name).join('، ')}]`);
+
+      if (currentAttachments.length > 0) {
+        clearPendingAttachments();
+      }
+
       voice.stopTtsPlayback();
-      const conv = await ensureConversation(text, 'text');
+      const conv = await ensureConversation(displayContent, 'text');
       const ownerId =
         isCloudWritableRef.current && authRef.current.uid ? authRef.current.uid : 'guest';
-      const priorMessages = workspaceRef.current.messagesByConv[conv.id] ?? [];
+      const rawPriorMessages = workspaceRef.current.messagesByConv[conv.id] ?? [];
+      let completedHistory = rawPriorMessages.filter(
+        (m) => m.content.trim().length > 0 && !m.streaming,
+      );
+      if (wasStreamingInterrupted) {
+        // When the previous request was cut short mid-generation, stop history at the last
+        // completed assistant reply so the model answers only the new interrupting prompt.
+        const lastCompletedAssistantIdx = completedHistory.map((m) => m.role).lastIndexOf('assistant');
+        completedHistory =
+          lastCompletedAssistantIdx >= 0
+            ? completedHistory.slice(0, lastCompletedAssistantIdx + 1)
+            : [];
+      }
+      const priorMessages = completedHistory;
 
       const userMsg: Message = {
         id: generateSafeId(),
         userId: ownerId,
         conversationId: conv.id,
         role: 'user',
-        content: text,
+        content: displayContent,
         mode: 'text',
-        language: detectLanguage(text, 'ar'),
-        tokenCount: estimateTokensRough(text),
+        language: detectLanguage(displayContent, 'ar'),
+        tokenCount: estimateTokensRough(displayContent),
         createdAt: new Date().toISOString(),
+        ...(attachmentSummaries ? { attachments: attachmentSummaries } : {}),
       };
 
       const assistantId = generateSafeId();
@@ -602,41 +873,48 @@ export default function App() {
         role: 'assistant',
         content: '',
         mode: 'text',
-        language: detectLanguage(text, 'ar'),
+        language: detectLanguage(displayContent, 'ar'),
         tokenCount: 0,
         createdAt: new Date(Date.now() + 5).toISOString(),
         streaming: true,
       };
 
       const nextMode = mergeConversationMode(conv.lastMode, 'text', priorMessages.length);
-      setWorkspace((prev) => ({
-        ...prev,
-        conversations: prev.conversations
-          .map((c) =>
-            c.id === conv.id
-              ? {
-                  ...c,
-                  lastMessagePreview: text.slice(0, 140),
-                  lastMode: nextMode,
-                  messageCount: priorMessages.length + 1,
-                  updatedAt: userMsg.createdAt,
-                }
-              : c,
-          )
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-        messagesByConv: {
-          ...prev.messagesByConv,
-          [conv.id]: [...priorMessages, userMsg, assistantDraft],
-        },
-      }));
+      setWorkspace((prev) => {
+        const cleanedPrev = (prev.messagesByConv[conv.id] ?? []).filter(
+          (m) => !(m.streaming && m.content.trim().length === 0),
+        );
+        return {
+          ...prev,
+          conversations: prev.conversations
+            .map((c) =>
+              c.id === conv.id
+                ? {
+                    ...c,
+                    lastMessagePreview: displayContent.slice(0, 140),
+                    lastMode: nextMode,
+                    messageCount: cleanedPrev.length + 1,
+                    updatedAt: userMsg.createdAt,
+                  }
+                : c,
+            )
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+          messagesByConv: {
+            ...prev.messagesByConv,
+            [conv.id]: [...cleanedPrev, userMsg, assistantDraft],
+          },
+        };
+      });
 
       if (isCloudWritableRef.current && authRef.current.uid) {
         void cloudRepo.addMessage(authRef.current.uid, userMsg).catch(reportCloudWriteError);
       }
 
+      const myStreamId = ++streamRequestIdRef.current;
       const abort = new AbortController();
       streamAbortRef.current = abort;
       setIsStreaming(true);
+      if (wireAttachments.length > 0) setIsAnalyzingMedia(true);
       voice.setCompanionState('thinking');
 
       let accumulated = '';
@@ -644,6 +922,9 @@ export default function App() {
         const s = workspaceRef.current.settings;
         const result = await streamChatReply({
           message: text,
+          attachments: wireAttachments,
+          taskMode,
+          targetLanguage,
           history: priorMessages.slice(-28),
           memories: s.memoryEnabled ? workspaceRef.current.memories : [],
           preferredName: workspaceRef.current.profile.preferredName,
@@ -651,8 +932,10 @@ export default function App() {
           arabicDialect: s.arabicDialect,
           toneStyle: s.toneStyle,
           thinkingMode: s.thinkingMode,
+          voiceType: s.voiceType,
           signal: abort.signal,
           onDelta: (delta) => {
+            if (myStreamId !== streamRequestIdRef.current || abort.signal.aborted) return;
             accumulated += delta;
             const snapshotText = accumulated;
             setWorkspace((prev) => ({
@@ -666,6 +949,10 @@ export default function App() {
             }));
           },
         });
+
+        if (myStreamId !== streamRequestIdRef.current || abort.signal.aborted) {
+          return;
+        }
 
         const finalText = (result.text || accumulated).trim();
         const finalTokens = result.usage?.outputTokens || estimateTokensRough(finalText);
@@ -719,10 +1006,11 @@ export default function App() {
           workspaceRef.current.settings.autoSpeakReplies &&
           !speakerMutedRef.current &&
           finalText &&
-          !abort.signal.aborted
+          !abort.signal.aborted &&
+          myStreamId === streamRequestIdRef.current
         ) {
           void voice.speakText(finalText, assistantId);
-        } else {
+        } else if (myStreamId === streamRequestIdRef.current) {
           voice.setCompanionState('idle');
         }
       } catch (err) {
@@ -740,24 +1028,51 @@ export default function App() {
             messagesByConv: { ...prev.messagesByConv, [conv.id]: list },
           };
         });
-        if (!wasAborted) {
-          setErrorBanner(
-            err instanceof Error ? err.message : 'تعذّر توليد الرد. يرجى المحاولة مرة أخرى.',
-          );
-          voice.setCompanionState('error');
-        } else {
-          voice.setCompanionState('idle');
+        if (myStreamId === streamRequestIdRef.current) {
+          if (!wasAborted) {
+            setErrorBanner(
+              err instanceof Error ? err.message : 'تعذّر توليد الرد. يرجى المحاولة مرة أخرى.',
+            );
+            voice.setCompanionState('error');
+          } else {
+            voice.setCompanionState('idle');
+          }
         }
       } finally {
-        streamAbortRef.current = null;
-        setIsStreaming(false);
+        if (myStreamId === streamRequestIdRef.current) {
+          streamAbortRef.current = null;
+          setIsStreaming(false);
+          setIsAnalyzingMedia(false);
+        }
       }
     },
-    [ensureConversation, isStreaming, recordUsage, t.offlineBanner, voice],
+    [
+      buildVoiceMediaPayload,
+      clearPendingAttachments,
+      ensureConversation,
+      markCloudSynced,
+      recordUsage,
+      reportCloudWriteError,
+      t.offlineBanner,
+      targetLanguage,
+      taskMode,
+      voice,
+    ],
   );
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<UserSettings>) => {
+      const previousVoiceId = workspaceRef.current.settings.voiceId;
+      const previousVoiceType = workspaceRef.current.settings.voiceType;
+      if (patch.voiceId) {
+        saveSelectedVoiceId(patch.voiceId);
+      }
+      if (patch.voiceType) {
+        saveSelectedVoiceType(patch.voiceType);
+      }
+      if (typeof patch.childPitchEnabled === 'boolean') {
+        saveChildPitchEnabled(patch.childPitchEnabled);
+      }
       setWorkspace((prev) => {
         const next: UserSettings = {
           ...prev.settings,
@@ -769,8 +1084,32 @@ export default function App() {
         }
         return { ...prev, settings: next };
       });
+      const nextVoiceId = patch.voiceId ?? previousVoiceId;
+      const nextVoiceType = patch.voiceType ?? previousVoiceType;
+      if (nextVoiceId !== previousVoiceId || nextVoiceType !== previousVoiceType) {
+        const isLive =
+          voice.liveActive ||
+          voice.companionState === 'connecting' ||
+          voice.companionState === 'reconnecting';
+        if (isLive) {
+          const snap = workspaceRef.current;
+          const cid = activeConvIdRef.current;
+          const recent = cid ? (snap.messagesByConv[cid] ?? []).slice(-10) : [];
+          voice.switchLiveVoice(
+            nextVoiceId,
+            {
+              preferredName: snap.profile.preferredName,
+              memories: snap.memories,
+              recentMessages: recent,
+            },
+            nextVoiceType,
+          );
+        } else if (voice.playingMessageId?.startsWith('preview-')) {
+          voice.stopTtsPlayback();
+        }
+      }
     },
-    [markCloudSynced, reportCloudWriteError],
+    [markCloudSynced, reportCloudWriteError, voice],
   );
 
   const handleUpdateProfile = useCallback(
@@ -878,12 +1217,11 @@ export default function App() {
   }, [activeMessages, handleAddMemory, recordUsage]);
 
   const handlePreviewVoice = useCallback(
-    (voiceId: string) => {
-      const sample =
-        lang === 'ar'
-          ? 'أهلاً بك، أنا رفيق. سعيد بالحديث معك اليوم، كيف أقدر أساعدك؟'
-          : 'Hello, I am Rafiq. Great to talk with you today — what is on your mind?';
-      void voice.speakText(sample, `preview-${voiceId}`, voiceId);
+    (voiceId: string, voiceType?: VoiceType) => {
+      const targetType = voiceType ?? workspaceRef.current.settings.voiceType;
+      const profile = getVoiceCharacter(targetType);
+      const sample = lang === 'ar' ? profile.previewSampleAr : profile.previewSampleEn;
+      void voice.speakText(sample, `preview-${voiceId}`, voiceId, targetType);
     },
     [lang, voice],
   );
@@ -905,7 +1243,7 @@ export default function App() {
       const conv = activeConversationId
         ? workspace.conversations.find((c) => c.id === activeConversationId)
         : null;
-      return conv ? conv.title : t.brandSubtitle === 'Rafiq AI' ? 'Rafiq AI' : t.brand;
+      return conv ? conv.title : t.brand;
     }
     if (activeView === 'memory') return t.navMemory;
     if (activeView === 'voice') return t.navVoice;
@@ -940,18 +1278,27 @@ export default function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col h-dvh">
-        {/* Clean compact top bar (56px height) */}
-        <header className="h-14 shrink-0 px-4 sm:px-6 border-b border-[#2f7fe0]/18 dark:border-[#78b4e6]/20 bg-white/65 dark:bg-[#06101e]/55 backdrop-blur-md flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Clean compact top bar (52px height) */}
+        <header className="h-[52px] shrink-0 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/[0.08] bg-white/70 dark:bg-[#0b0d11]/70 backdrop-blur-md flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={t.openMenu}
-              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] shrink-0 cursor-pointer"
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.08] shrink-0 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">
+            {activeView !== 'companion' && (
+              <button
+                type="button"
+                onClick={() => setActiveView('companion')}
+                className="h-8 px-2.5 rounded-lg text-xs font-semibold text-[#1a6fd1] dark:text-[#6cc3ff] hover:bg-slate-200/60 dark:hover:bg-white/[0.08] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {lang === 'ar' ? '← المحادثة' : '← Chat'}
+              </button>
+            )}
+            <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
               {activeTitle}
             </span>
           </div>
@@ -961,7 +1308,7 @@ export default function App() {
               type="button"
               onClick={() => handleUpdateProfile({ uiLanguage: lang === 'ar' ? 'en' : 'ar' })}
               aria-label={lang === 'ar' ? 'Switch interface to English' : 'تبديل الواجهة إلى العربية'}
-              className="h-9 px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="h-9 px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.08] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <Globe className="h-3.5 w-3.5" />
               <span>{t.toggleLang}</span>
@@ -970,7 +1317,7 @@ export default function App() {
               type="button"
               onClick={() => handleUpdateProfile({ theme: theme === 'dark' ? 'light' : 'dark' })}
               aria-label={t.toggleTheme}
-              className="h-9 w-9 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.06] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="h-9 w-9 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/[0.08] inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -1006,6 +1353,9 @@ export default function App() {
               playingMessageId={voice.playingMessageId}
               loadingMessageId={voice.loadingMessageId}
               isOnline={isOnline}
+              networkLag={voice.networkLag}
+              voiceType={workspace.settings.voiceType}
+              switchingVoiceType={voice.switchingVoiceType}
               errorBanner={errorBanner}
               onDismissError={() => setErrorBanner(null)}
               onSendMessage={handleSendMessage}
@@ -1026,6 +1376,31 @@ export default function App() {
               onSaveMemory={(snippet) =>
                 handleAddMemory(stripMarkdownForSpeech(snippet), 'fact', 'assistant').ok
               }
+              onSelectView={setActiveView}
+              onNewConversation={() => {
+                voice.stopTtsPlayback();
+                if (voice.liveActive) voice.stopLiveVoice();
+                streamAbortRef.current?.abort();
+                setActiveConversationId(null);
+                setErrorBanner(null);
+              }}
+              onToggleTheme={() =>
+                handleUpdateProfile({ theme: theme === 'dark' ? 'light' : 'dark' })
+              }
+              onToggleLang={() =>
+                handleUpdateProfile({ uiLanguage: lang === 'ar' ? 'en' : 'ar' })
+              }
+              pendingAttachments={pendingAttachments}
+              taskMode={taskMode}
+              targetLanguage={targetLanguage}
+              isAnalyzingMedia={isAnalyzingMedia}
+              onFilesSelected={(files, replaceIndex) => void handleFilesSelected(files, replaceIndex)}
+              onRemoveAttachment={handleRemoveAttachment}
+              onChangeTaskMode={setTaskMode}
+              onChangeTargetLanguage={setTargetLanguage}
+              onDiscussAttachmentVoice={(att) => void handleDiscussAttachmentVoice(att)}
+              onSendLiveVideoFrame={voice.sendLiveVideoFrame}
+              onReportError={(msg) => setErrorBanner(msg)}
             />
           )}
 

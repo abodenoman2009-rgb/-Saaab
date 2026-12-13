@@ -76,6 +76,15 @@ export interface Dictionary {
   voiceTitle: string;
   voiceSubtitle: string;
   voiceCatalogTitle: string;
+  voiceCharacterLabel: string;
+  voiceCharacterHint: string;
+  voiceSelectLabel: string;
+  voiceGroupFemale: string;
+  voiceGroupOther: string;
+  voiceRestartHint: string;
+  switchingVoiceLabel: string;
+  childPitchLabel: string;
+  childPitchDesc: string;
   voicePreview: string;
   voicePreviewStop: string;
   voiceRecommended: string;
@@ -154,12 +163,31 @@ export interface Dictionary {
   confirmDeleteAccount: string;
   signInCtaSidebar: string;
   guestLabel: string;
+  attachFile: string;
+  replaceFile: string;
+  removeFile: string;
+  shareWithVoice: string;
+  sharedWithVoice: string;
+  analyzingMedia: string;
+  cameraStart: string;
+  cameraStop: string;
+  cameraFlip: string;
+  cameraSnapToChat: string;
+  cameraLiveBadge: string;
+  cameraNeedsVoiceHint: string;
+  taskModeAnalyze: string;
+  taskModeOcr: string;
+  taskModeTranslate: string;
+  taskModeSolve: string;
+  taskModeSummarize: string;
+  targetLangLabel: string;
+  privacyMediaHint: string;
 }
 
 export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
   ar: {
-    brand: 'رفيق',
-    brandSubtitle: 'Rafiq AI',
+    brand: 'رفيقة',
+    brandSubtitle: 'Rafiqa AI',
     navCompanion: 'المحادثة',
     navMemory: 'الذاكرة',
     navVoice: 'الصوت',
@@ -187,15 +215,15 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     toggleTheme: 'تبديل المظهر',
     toggleLang: 'English',
     states: {
-      idle: 'جاهز للمحادثة',
+      idle: 'جاهزة للمحادثة',
       connecting: 'جاري الاتصال الصوتي…',
-      listening: 'يستمع إليك الآن',
-      thinking: 'يفكّر في الرد…',
-      speaking: 'يتحدث الآن',
+      listening: 'تستمع إليك الآن',
+      thinking: 'تفكّر في الرد…',
+      speaking: 'تتحدث الآن',
       reconnecting: 'إعادة الاتصال…',
       error: 'تعذّر إكمال الاتصال',
     },
-    heroHeadline: (name) => (name ? `أهلاً ${name}، كيف يومك؟` : 'أهلاً بك، أنا رفيق.'),
+    heroHeadline: (name) => (name ? `أهلاً ${name}، كيف يومك؟` : 'أهلاً بك، أنا رفيقة.'),
     heroSubline: 'تحدث معي بالصوت مباشرة أو اكتب ما يدور في ذهنك، وسنكمل الحديث بسلاسة في السجل نفسه.',
     startLiveVoice: 'ابدأ محادثة صوتية',
     endLiveVoice: 'إنهاء المكالمة',
@@ -211,7 +239,7 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     composerPlaceholder: 'اكتب رسالتك هنا أو استخدم الميكروفون…',
     liveBannerHint: 'تحدث بحرية — يمكنك مقاطعتي في أي لحظة وسيُحفظ النص تلقائياً داخل المحادثة.',
     youSaid: 'أنت',
-    rafiqSpeaking: 'رفيق',
+    rafiqSpeaking: 'رفيقة',
     continueInText: 'المتابعة كتابةً',
     retryConnection: 'إعادة المحاولة',
     offlineBanner: 'انقطع الاتصال بالإنترنت. ستُستأنف الخدمة تلقائياً فور عودته.',
@@ -225,7 +253,7 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     starters: [
       {
         label: 'نظّم أولويات يومي',
-        prompt: 'مرحباً رفيق، ساعدني في ترتيب يوم عمل هادئ ومنتج في ثلاث أولويات واضحة.',
+        prompt: 'مرحباً رفيقة، ساعديني في ترتيب يوم عمل هادئ ومنتج في ثلاث أولويات واضحة.',
       },
       {
         label: 'اشرح فكرة ببساطة',
@@ -241,14 +269,14 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
       },
     ],
     memoryTitle: 'الذاكرة الشخصية',
-    memorySubtitle: 'المعلومات التي تسمح لرفيق بتذكّرها لفهمك بشكل أفضل عبر جميع المحادثات النصية والصوتية.',
+    memorySubtitle: 'المعلومات التي تسمح لرفيقة بتذكّرها لفهمك بشكل أفضل عبر جميع المحادثات النصية والصوتية.',
     memoryToggleLabel: 'استخدام الذاكرة في المحادثات',
-    memoryToggleDesc: 'عند التعطيل، لن يستعين رفيق بذاكرتك المحفوظة ولن يقترح حفظ تفاصيل جديدة.',
+    memoryToggleDesc: 'عند التعطيل، لن تستعين رفيقة بذاكرتك المحفوظة ولن تقترح حفظ تفاصيل جديدة.',
     memorySearchPlaceholder: 'ابحث في ذكرياتك (يدعم الجذور العربية والإنجليزية)…',
     memoryAddPlaceholder: 'مثال: اسمي كريم وأعمل على تطبيق تعليمي بلغة TypeScript…',
     memoryAddButton: 'إضافة ذكرى',
-    memoryEmpty: 'ذاكرتك فارغة حالياً. أضف معلومة تفضل أن يتذكرها رفيق أو احفظ نقاطاً مباشرة من أي محادثة.',
-    memoryPrivacyNote: 'لا يقوم رفيق بحفظ كلمات المرور أو رموز التحقق أو أرقام البطاقات تلقائياً. يمكنك تعديل أو حذف أي ذكرى في أي وقت.',
+    memoryEmpty: 'ذاكرتك فارغة حالياً. أضف معلومة تفضل أن تتذكرها رفيقة أو احفظ نقاطاً مباشرة من أي محادثة.',
+    memoryPrivacyNote: 'لا تقوم رفيقة بحفظ كلمات المرور أو رموز التحقق أو أرقام البطاقات تلقائياً. يمكنك تعديل أو حذف أي ذكرى في أي وقت.',
     memoryPin: 'تثبيت',
     memoryUnpin: 'إلغاء التثبيت',
     memoryAll: 'الكل',
@@ -262,8 +290,17 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
       fact: 'معلومات عامة',
     },
     voiceTitle: 'إعدادات الصوت والمحادثة',
-    voiceSubtitle: 'اختر الصوت الذكوري المناسب واضبط السرعة واللهجة العربية وسلوك المحادثة المباشرة.',
-    voiceCatalogTitle: 'الأصوات الذكورية المتاحة',
+    voiceSubtitle: 'اختاري أو اختر الصوت الأنثوي الناعم المناسب واضبط السرعة واللهجة العربية وسلوك المحادثة المباشرة.',
+    voiceCatalogTitle: 'الأصوات المتاحة',
+    voiceCharacterLabel: 'شخصية الصوت (رجل / امرأة / طفل / طفلة)',
+    voiceCharacterHint: 'يمكنك أيضاً تغيير الشخصية بالصوت أثناء المكالمة مثل: «غيّر صوتك إلى بنت» أو «تكلّم بصوت طفل».',
+    voiceSelectLabel: 'اختر الصوت المباشر',
+    voiceGroupFemale: 'أصوات أنثوية ناعمة',
+    voiceGroupOther: 'أصوات أخرى',
+    voiceRestartHint: 'يُحفظ اختيارك تلقائياً في المتصفح، وعند تغييره أثناء مكالمة نشطة تُعاد بدء الجلسة بالصوت الجديد.',
+    switchingVoiceLabel: 'جارٍ تغيير الصوت...',
+    childPitchLabel: 'تأثير صوت الطفل',
+    childPitchDesc: 'يرفع نبرة الصوت الوارد قليلاً (+3 إلى +3.5 semitones) عبر AudioWorklet عند اختيار صوت طفل أو طفلة دون تغيير سرعة الكلام.',
     voicePreview: 'معاينة',
     voicePreviewStop: 'إيقاف',
     voiceRecommended: 'مقترح',
@@ -292,8 +329,8 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     thinkingDeep: 'عميق للبرمجة والتحليل',
     behaviorHeading: 'التجربة الصوتية والخصوصية',
     continuousVoice: 'محادثة متتابعة تلقائياً',
-    continuousVoiceDesc: 'العودة للاستماع فور انتهاء رفيق من الإجابة دون الضغط مجدداً.',
-    interruptibleLabel: 'السماح بمقاطعة رفيق',
+    continuousVoiceDesc: 'العودة للاستماع فور انتهاء رفيقة من الإجابة دون الضغط مجدداً.',
+    interruptibleLabel: 'السماح بمقاطعة رفيقة',
     interruptibleDesc: 'إيقاف الصوت فوراً عند بدء حديثك أثناء الرد.',
     autoSpeakLabel: 'قراءة الردود الكتابية تلقائياً',
     autoSpeakDesc: 'تشغيل الصوت تلقائياً بعد اكتمال كل إجابة مكتوبة.',
@@ -334,7 +371,7 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     verifyEmailNotice: 'بريدك الإلكتروني بانتظار التحقق لتفعيل المزامنة السحابية الكاملة. تفقّد بريدك الوارد ثم حدّث الصفحة.',
     resendVerify: 'إعادة إرسال رسالة التحقق',
     profileHeading: 'الملف الشخصي',
-    preferredNameLabel: 'الاسم الذي يناديك به رفيق',
+    preferredNameLabel: 'الاسم الذي تناديك به رفيقة',
     preferredNameHint: 'يظهر في التحية ويُستخدم بطبيعية أثناء الحديث الصوتي والكتابي.',
     savedLabel: 'تم الحفظ',
     sessionsHeading: 'الأجهزة والجلسات',
@@ -352,10 +389,29 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     confirmDeleteAccount: 'سيتم حذف حسابك وجميع بياناتك المحفوظة نهائياً ولا يمكن التراجع.',
     signInCtaSidebar: 'تسجيل الدخول',
     guestLabel: 'حفظ محلي',
+    attachFile: 'إرفاق صورة أو ملف',
+    replaceFile: 'استبدال',
+    removeFile: 'حذف',
+    shareWithVoice: 'تحدّث عن المرفق صوتياً',
+    sharedWithVoice: 'تمت مشاركة المرفق مع الصوت',
+    analyzingMedia: 'جارٍ قراءة وتحليل المرفق…',
+    cameraStart: 'الكاميرا المباشرة',
+    cameraStop: 'إيقاف الكاميرا',
+    cameraFlip: 'تبديل الكاميرا',
+    cameraSnapToChat: 'التقاط صورة للمحادثة',
+    cameraLiveBadge: 'رؤية مباشرة نشطة',
+    cameraNeedsVoiceHint: 'ابدئي أو ابدأ المحادثة الصوتية لتتحدث مع رفيقة عمّا تراه الكاميرا، أو التقط صورة للمحادثة.',
+    taskModeAnalyze: 'تحليل شامل',
+    taskModeOcr: 'استخراج النص (OCR)',
+    taskModeTranslate: 'ترجمة',
+    taskModeSolve: 'شرح وحل خطوة بخطوة',
+    taskModeSummarize: 'تلخيص',
+    targetLangLabel: 'إلى اللغة:',
+    privacyMediaHint: 'لا تُحفظ الصور أو الملفات على الخادم؛ تُعالج مؤقتاً للتحليل فقط.',
   },
   en: {
-    brand: 'Rafiq AI',
-    brandSubtitle: 'رفيق',
+    brand: 'Rafiqa AI',
+    brandSubtitle: 'رفيقة',
     navCompanion: 'Companion',
     navMemory: 'Memory',
     navVoice: 'Voice',
@@ -391,7 +447,7 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
       reconnecting: 'Reconnecting…',
       error: 'Connection interrupted',
     },
-    heroHeadline: (name) => (name ? `Welcome back, ${name}.` : 'Hi, I am Rafiq.'),
+    heroHeadline: (name) => (name ? `Welcome back, ${name}.` : 'Hi, I am Rafiqa.'),
     heroSubline: 'Speak naturally with live voice or type below — both flow seamlessly inside the same thread and memory.',
     startLiveVoice: 'Start live voice',
     endLiveVoice: 'End voice',
@@ -404,10 +460,10 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     stopDictate: 'Stop recording',
     transcribing: 'Transcribing audio…',
     send: 'Send',
-    composerPlaceholder: 'Message Rafiq or use the microphone…',
+    composerPlaceholder: 'Message Rafiqa or use the microphone…',
     liveBannerHint: 'Speak freely — you can interrupt anytime, and transcripts save directly to this conversation.',
     youSaid: 'You',
-    rafiqSpeaking: 'Rafiq',
+    rafiqSpeaking: 'Rafiqa',
     continueInText: 'Continue in text',
     retryConnection: 'Retry',
     offlineBanner: 'You are offline. Connection will resume once internet returns.',
@@ -437,9 +493,9 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
       },
     ],
     memoryTitle: 'Personal memory',
-    memorySubtitle: 'Details you let Rafiq remember across both text and voice conversations.',
+    memorySubtitle: 'Details you let Rafiqa remember across both text and voice conversations.',
     memoryToggleLabel: 'Use memory in conversations',
-    memoryToggleDesc: 'When off, Rafiq will not read saved memories or suggest new ones.',
+    memoryToggleDesc: 'When off, Rafiqa will not read saved memories or suggest new ones.',
     memorySearchPlaceholder: 'Search memories (Arabic & English aware)…',
     memoryAddPlaceholder: 'Example: My name is Karim and I am building a TypeScript learning app…',
     memoryAddButton: 'Add memory',
@@ -458,8 +514,17 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
       fact: 'General facts',
     },
     voiceTitle: 'Voice & conversation',
-    voiceSubtitle: 'Choose a natural male voice, tune speed and volume, and configure live voice behavior.',
-    voiceCatalogTitle: 'Available male voices',
+    voiceSubtitle: 'Choose a soft natural female voice, tune speed and volume, and configure live voice behavior.',
+    voiceCatalogTitle: 'Available voices',
+    voiceCharacterLabel: 'Voice character (man / woman / boy / girl)',
+    voiceCharacterHint: 'You can also switch by speaking mid-call, e.g. “switch your voice to a child” or “speak as a man”.',
+    voiceSelectLabel: 'Select live voice',
+    voiceGroupFemale: 'Soft female voices',
+    voiceGroupOther: 'Other voices',
+    voiceRestartHint: 'Saved automatically in your browser. Switching voices during an active call restarts the session with the new voice.',
+    switchingVoiceLabel: 'Switching voice...',
+    childPitchLabel: 'Child voice effect',
+    childPitchDesc: 'Applies a subtle upward pitch shift (+3 to +3.5 semitones) via AudioWorklet on child voices without changing speech speed.',
     voicePreview: 'Preview',
     voicePreviewStop: 'Stop',
     voiceRecommended: 'Recommended',
@@ -488,9 +553,9 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     thinkingDeep: 'Deep coding & analysis',
     behaviorHeading: 'Live voice & privacy',
     continuousVoice: 'Continuous conversation',
-    continuousVoiceDesc: 'Automatically return to listening after Rafiq finishes speaking.',
+    continuousVoiceDesc: 'Automatically return to listening after Rafiqa finishes speaking.',
     interruptibleLabel: 'Allow barge-in interruptions',
-    interruptibleDesc: 'Immediately pause Rafiq when you start talking mid-reply.',
+    interruptibleDesc: 'Immediately pause Rafiqa when you start talking mid-reply.',
     autoSpeakLabel: 'Auto-speak text replies',
     autoSpeakDesc: 'Play natural voice synthesis automatically for new written responses.',
     noiseSuppressionLabel: 'Noise suppression & echo cancellation',
@@ -530,7 +595,7 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     verifyEmailNotice: 'Please verify your email address via the link sent to your inbox to enable full cloud sync.',
     resendVerify: 'Resend verification email',
     profileHeading: 'Profile',
-    preferredNameLabel: 'Name Rafiq calls you',
+    preferredNameLabel: 'Name Rafiqa calls you',
     preferredNameHint: 'Used naturally in greetings and across voice and text conversations.',
     savedLabel: 'Saved',
     sessionsHeading: 'Devices & sessions',
@@ -548,5 +613,24 @@ export const TRANSLATIONS: Record<UILanguage, Dictionary> = {
     confirmDeleteAccount: 'This permanently removes your account and all cloud data.',
     signInCtaSidebar: 'Sign in',
     guestLabel: 'Local mode',
+    attachFile: 'Attach image or file',
+    replaceFile: 'Replace',
+    removeFile: 'Remove',
+    shareWithVoice: 'Discuss in live voice',
+    sharedWithVoice: 'Shared with live voice',
+    analyzingMedia: 'Reading & analyzing attachment…',
+    cameraStart: 'Live Camera',
+    cameraStop: 'Stop Camera',
+    cameraFlip: 'Flip Camera',
+    cameraSnapToChat: 'Snap to chat',
+    cameraLiveBadge: 'Live Vision active',
+    cameraNeedsVoiceHint: 'Start live voice to talk about what the camera sees, or snap a frame into chat.',
+    taskModeAnalyze: 'Analyze',
+    taskModeOcr: 'Extract text (OCR)',
+    taskModeTranslate: 'Translate',
+    taskModeSolve: 'Solve step-by-step',
+    taskModeSummarize: 'Summarize',
+    targetLangLabel: 'Into:',
+    privacyMediaHint: 'Files stay temporary for this turn and are never archived permanently.',
   },
 };

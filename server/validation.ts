@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from '../packages/shared/multimodal.ts';
 
 export const languageModeSchema = z.enum(['auto', 'ar', 'en']);
 export const arabicDialectSchema = z.enum([
@@ -10,6 +14,22 @@ export const arabicDialectSchema = z.enum([
 ]);
 export const toneStyleSchema = z.enum(['balanced', 'friendly', 'focused']);
 export const thinkingModeSchema = z.enum(['fast', 'deep']);
+export const voiceTypeSchema = z.enum(['male', 'female', 'child_boy', 'child_girl']);
+export const multimodalTaskModeSchema = z.enum([
+  'analyze',
+  'ocr',
+  'translate',
+  'solve',
+  'summarize',
+]);
+
+export const wireAttachmentSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  mimeType: z.string().trim().min(3).max(140),
+  sizeBytes: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
+  kind: z.enum(['image', 'pdf', 'document']),
+  base64Data: z.string().min(4).max(12_000_000),
+});
 
 export const historyMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
@@ -29,20 +49,33 @@ export const memoryContextSchema = z.object({
   updatedAt: z.string().optional().default(''),
 });
 
-export const chatStreamRequestSchema = z.object({
-  message: z.string().trim().min(1, 'Message is required').max(12000),
-  history: z.array(historyMessageSchema).max(40).default([]),
-  memories: z.array(memoryContextSchema).max(20).default([]),
-  preferredName: z.string().trim().max(80).optional().default(''),
-  languageMode: languageModeSchema.default('auto'),
-  arabicDialect: arabicDialectSchema.default('ar-MSA'),
-  toneStyle: toneStyleSchema.default('balanced'),
-  thinkingMode: thinkingModeSchema.default('fast'),
+export const chatStreamRequestSchema = z
+  .object({
+    message: z.string().trim().max(12000).default(''),
+    attachments: z.array(wireAttachmentSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
+    taskMode: multimodalTaskModeSchema.default('analyze'),
+    targetLanguage: z.string().trim().max(48).optional().default(''),
+    history: z.array(historyMessageSchema).max(40).default([]),
+    memories: z.array(memoryContextSchema).max(20).default([]),
+    preferredName: z.string().trim().max(80).optional().default(''),
+    languageMode: languageModeSchema.default('auto'),
+    arabicDialect: arabicDialectSchema.default('ar-MSA'),
+    toneStyle: toneStyleSchema.default('balanced'),
+    thinkingMode: thinkingModeSchema.default('fast'),
+    voiceType: voiceTypeSchema.default('female'),
+  })
+  .refine((data) => data.message.length > 0 || data.attachments.length > 0, {
+    message: 'Message or attachment is required',
+  });
+
+export const multimodalInspectRequestSchema = z.object({
+  attachment: wireAttachmentSchema,
 });
 
 export const ttsRequestSchema = z.object({
   text: z.string().trim().min(1, 'Text is required').max(4000),
-  voiceId: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_\-]+$/).default('Charon'),
+  voiceId: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_\-]+$/).default('Aoede'),
+  voiceType: voiceTypeSchema.optional(),
   toneStyle: toneStyleSchema.default('balanced'),
   language: z.enum(['auto', 'ar', 'en']).default('auto'),
 });
@@ -70,13 +103,17 @@ export const memorySearchRequestSchema = z.object({
 
 export const liveStartMessageSchema = z.object({
   type: z.literal('start'),
-  voiceId: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_\-]+$/).default('Charon'),
+  voiceId: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_\-]+$/).default('Aoede'),
+  voiceType: voiceTypeSchema.default('female'),
   preferredName: z.string().trim().max(80).optional().default(''),
   languageMode: languageModeSchema.default('auto'),
   arabicDialect: arabicDialectSchema.default('ar-MSA'),
   toneStyle: toneStyleSchema.default('balanced'),
+  interruptible: z.boolean().default(true),
+  visionEnabled: z.boolean().optional().default(false),
   memories: z.array(memoryContextSchema).max(12).default([]),
-  recentMessages: z.array(historyMessageSchema).max(10).default([]),
+  recentMessages: z.array(historyMessageSchema).max(12).default([]),
+  greetingPrompt: z.string().trim().max(600).optional(),
 });
 
 export const liveClientMessageSchema = z.discriminatedUnion('type', [
@@ -86,11 +123,28 @@ export const liveClientMessageSchema = z.discriminatedUnion('type', [
     data: z.string().min(4).max(262_144),
   }),
   z.object({
+    type: z.literal('video'),
+    data: z.string().min(16).max(1_200_000),
+    mimeType: z.literal('image/jpeg').default('image/jpeg'),
+    source: z.enum(['camera', 'image']).optional().default('camera'),
+  }),
+  z.object({
+    type: z.literal('mediaContext'),
+    label: z.string().trim().min(1).max(180),
+    kind: z.enum(['image', 'pdf', 'document']),
+    extractedText: z.string().max(14_000).optional().default(''),
+    userQuestion: z.string().trim().max(2000).optional().default(''),
+  }),
+  z.object({
     type: z.literal('text'),
     text: z.string().trim().min(1).max(4000),
   }),
   z.object({
     type: z.literal('interrupt'),
+  }),
+  z.object({
+    type: z.literal('ping'),
+    ts: z.number().finite().nonnegative(),
   }),
   z.object({
     type: z.literal('stop'),

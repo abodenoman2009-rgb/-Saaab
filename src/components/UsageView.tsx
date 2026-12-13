@@ -112,7 +112,7 @@ export function UsageView({ t, lang, usage, onClearUsage }: UsageViewProps) {
           {kpis.map((kpi) => (
             <div
               key={kpi.label}
-              className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0D1321] p-5"
+              className="rounded-2xl border border-slate-200/90 dark:border-white/[0.10] bg-white dark:bg-[#14171d]/85 p-5"
             >
               <p className="text-xs text-slate-500 dark:text-slate-400">{kpi.label}</p>
               <p className="mt-2 font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums">
@@ -123,13 +123,13 @@ export function UsageView({ t, lang, usage, onClearUsage }: UsageViewProps) {
         </div>
 
         {usage.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white/60 dark:bg-[#0D1321] px-6 py-12 text-center">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.10] bg-white/60 dark:bg-[#14171d]/85 px-6 py-12 text-center">
             <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
               {t.usageEmpty}
             </p>
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0D1321] overflow-x-auto">
+          <div className="rounded-2xl border border-slate-200/90 dark:border-white/[0.10] bg-white dark:bg-[#14171d]/85 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200/80 dark:border-white/[0.08] text-xs text-slate-500 dark:text-slate-400">

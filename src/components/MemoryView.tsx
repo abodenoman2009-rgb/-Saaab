@@ -151,9 +151,9 @@ export function MemoryView({
               type="button"
               onClick={handleExtract}
               disabled={extracting || !memoryEnabled}
-              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0F1525] hover:border-indigo-500/60 text-sm font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
+              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#161920] hover:border-sky-500/60 text-sm font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
             >
-              {extracting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4 text-indigo-500" />}
+              {extracting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4 text-sky-400" />}
               <span>{extracting ? t.memoryExtracting : t.memoryExtractBtn}</span>
             </button>
           )}
@@ -175,8 +175,8 @@ export function MemoryView({
             aria-checked={memoryEnabled}
             aria-label={t.memoryToggleLabel}
             onClick={() => onToggleMemoryEnabled(!memoryEnabled)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-              memoryEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              memoryEnabled ? 'bg-[#3b86e6]' : 'bg-slate-300 dark:bg-slate-700'
             }`}
           >
             <span
@@ -202,7 +202,7 @@ export function MemoryView({
               maxLength={600}
               onChange={(e) => setContent(e.target.value)}
               placeholder={t.memoryAddPlaceholder}
-              className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-white dark:bg-[#0F1525] border border-slate-200/90 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+              className="flex-1 min-w-0 h-11 px-4 rounded-xl bg-white dark:bg-[#161920] border border-slate-200/90 dark:border-white/[0.12] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
             />
             <label htmlFor="memory-category-select" className="sr-only">
               {lang === 'ar' ? 'تصنيف الذكرى' : 'Memory category'}
@@ -211,7 +211,7 @@ export function MemoryView({
               id="memory-category-select"
               value={category}
               onChange={(e) => setCategory(e.target.value as MemoryCategory)}
-              className="h-11 px-3.5 rounded-xl bg-white dark:bg-[#0F1525] border border-slate-200/90 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+              className="h-11 px-3.5 rounded-xl bg-white dark:bg-[#161920] border border-slate-200/90 dark:border-white/[0.12] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -221,7 +221,7 @@ export function MemoryView({
             </select>
             <button
               type="submit"
-              className="h-11 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-11 px-5 rounded-xl bg-gradient-to-r from-[#58aaf7] to-[#286fd4] hover:from-[#6db7fa] hover:to-[#377ee3] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>{t.memoryAddButton}</span>
@@ -234,7 +234,7 @@ export function MemoryView({
               className={`text-xs flex items-center gap-1.5 ${
                 feedback.kind === 'error'
                   ? 'text-red-600 dark:text-red-400'
-                  : 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-sky-600 dark:text-sky-400'
               }`}
             >
               {feedback.kind === 'error' && <AlertCircle className="h-3.5 w-3.5 shrink-0" />}
@@ -266,7 +266,7 @@ export function MemoryView({
                   }
                 }}
                 placeholder={t.memorySearchPlaceholder}
-                className="w-full h-10 ps-10 pe-3 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                className="w-full h-10 ps-10 pe-3 rounded-xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#53a8f8]"
               />
             </div>
             {queryText.trim().length > 0 && (
@@ -288,7 +288,7 @@ export function MemoryView({
               onClick={() => setFilterCat('all')}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 filterCat === 'all'
-                  ? 'bg-white dark:bg-[#151D30] text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-[#1e2531] text-slate-900 dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -301,7 +301,7 @@ export function MemoryView({
                 onClick={() => setFilterCat(cat)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   filterCat === cat
-                    ? 'bg-white dark:bg-[#151D30] text-slate-900 dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-[#1e2531] text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -313,7 +313,7 @@ export function MemoryView({
 
         {/* Memory list */}
         {visibleMemories.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white/60 dark:bg-[#0D1321] px-6 py-12 text-center">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.10] bg-white/75 dark:bg-[#14171d]/85 px-6 py-12 text-center">
             <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
               {t.memoryEmpty}
             </p>
@@ -331,7 +331,7 @@ export function MemoryView({
                     {item.pinned && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-indigo-600 dark:text-indigo-400 font-medium">
+                        <span className="text-sky-600 dark:text-sky-400 font-medium">
                           {lang === 'ar' ? 'مثبّتة' : 'Pinned'}
                         </span>
                       </>
@@ -347,7 +347,7 @@ export function MemoryView({
                     aria-label={`${item.pinned ? t.memoryUnpin : t.memoryPin}: ${item.content.slice(0, 32)}`}
                     className={`h-9 w-9 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
                       item.pinned
-                        ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10'
+                        ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10'
                         : 'text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06]'
                     }`}
                   >

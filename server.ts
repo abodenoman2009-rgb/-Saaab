@@ -6,13 +6,15 @@ import fs from 'node:fs';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { createServer as createViteServer } from 'vite';
-import { getAIProvider, isGeminiConfigured, MODELS } from './server/providers/aiProvider.ts';
+import { ai, getAIProvider, isGeminiConfigured, MODELS } from './server/providers/aiProvider.ts';
 import { getVoiceProvider } from './server/providers/voiceProvider.ts';
 import { attachLiveVoiceBridge } from './server/liveBridge.ts';
+import { inspectAttachmentForVoice } from './server/multimodal.ts';
 import {
   chatStreamRequestSchema,
   memoryExtractRequestSchema,
   memorySearchRequestSchema,
+  multimodalInspectRequestSchema,
   sanitizeApiError,
   transcribeRequestSchema,
   ttsRequestSchema,
@@ -42,7 +44,7 @@ async function bootstrap() {
     }),
   );
 
-  app.use(express.json({ limit: '12mb' }));
+  app.use(express.json({ limit: '24mb' }));
 
   const generalLimiter = rateLimit({
     windowMs: 60_000,
@@ -128,7 +130,11 @@ async function bootstrap() {
     };
 
     try {
-      const relevantMemories = rankMemories(parsed.data.memories, parsed.data.message, {
+      const memoryQuery =
+        parsed.data.message ||
+        parsed.data.attachments.map((item) => item.name).join(' ') ||
+        'تحليل مرفق';
+      const relevantMemories = rankMemories(parsed.data.memories, memoryQuery, {
         limit: 10,
         includePinned: true,
       });
@@ -136,6 +142,9 @@ async function bootstrap() {
       const result = await aiProvider.streamChat(
         {
           message: parsed.data.message,
+          attachments: parsed.data.attachments,
+          taskMode: parsed.data.taskMode,
+          targetLanguage: parsed.data.targetLanguage,
           history: parsed.data.history,
           memories: relevantMemories,
           preferredName: parsed.data.preferredName,
@@ -143,6 +152,7 @@ async function bootstrap() {
           arabicDialect: parsed.data.arabicDialect,
           toneStyle: parsed.data.toneStyle,
           thinkingMode: parsed.data.thinkingMode,
+          voiceType: parsed.data.voiceType,
           signal: abortController.signal,
         },
         (delta) => {
@@ -181,6 +191,52 @@ async function bootstrap() {
     }
   });
 
+  app.post('/api/multimodal/inspect', aiLimiter, async (req, res) => {
+    const parsed = multimodalInspectRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'تعذّر قراءة بيانات المرفق. يرجى التحقق من نوع الملف وحجمه.',
+        details: parsed.error.issues.map((i) => i.message),
+      });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const inspected = await inspectAttachmentForVoice({
+        attachment: parsed.data.attachment,
+        aiClient: ai,
+        chatModel: MODELS.chat,
+      });
+      const estCost = estimateUsageCostUsd({
+        kind: 'chat',
+        inputTokens: inspected.inputTokens,
+        outputTokens: inspected.outputTokens,
+      });
+      res.json({
+        kind: inspected.kind,
+        name: inspected.name,
+        extractedText: inspected.extractedText,
+        usage:
+          inspected.inputTokens > 0 || inspected.outputTokens > 0
+            ? {
+                kind: 'chat',
+                model: MODELS.chat,
+                inputTokens: inspected.inputTokens,
+                outputTokens: inspected.outputTokens,
+                audioSeconds: 0,
+                ttsChars: 0,
+                estimatedCostUsd: estCost,
+              }
+            : null,
+      });
+    } catch (error) {
+      console.error('[Rafiq AI] Multimodal inspect error:', error instanceof Error ? error.message : 'unknown');
+      const safe = sanitizeApiError(error);
+      res.status(safe.status).json({ error: safe.message, code: safe.code });
+    }
+  });
+
   app.post('/api/voice/tts', aiLimiter, async (req, res) => {
     const parsed = ttsRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -188,12 +244,25 @@ async function bootstrap() {
       return;
     }
 
+    const abortController = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
     try {
       const output = await voiceProvider.synthesize(parsed.data.text, {
         voiceId: parsed.data.voiceId,
+        voiceType: parsed.data.voiceType,
         toneStyle: parsed.data.toneStyle,
         language: parsed.data.language,
+        signal: abortController.signal,
       });
+
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
 
       res.setHeader('Content-Type', output.mimeType);
       res.setHeader('Content-Length', String(output.audioBuffer.byteLength));
@@ -206,6 +275,9 @@ async function bootstrap() {
       );
       res.status(200).send(output.audioBuffer);
     } catch (error) {
+      if (abortController.signal.aborted || res.writableEnded) {
+        return;
+      }
       console.error('[Rafiq AI] TTS error:', error instanceof Error ? error.message : 'unknown');
       const safe = sanitizeApiError(error);
       res.status(safe.status).json({ error: safe.message, code: safe.code });
@@ -328,8 +400,13 @@ async function bootstrap() {
   attachLiveVoiceBridge(server);
 
   if (!IS_PROD) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: { server },
+        hmr: !hmrDisabled,
+        ws: { server, path: '/__vite_hmr' },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

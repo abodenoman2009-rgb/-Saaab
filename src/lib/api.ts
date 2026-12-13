@@ -1,13 +1,17 @@
 import type {
   ApiUsageEntry,
   ArabicDialect,
+  AttachmentKind,
   LanguageMode,
   MemoryCategory,
   MemoryItem,
   Message,
+  MultimodalTaskMode,
   ThinkingMode,
   ToneStyle,
   VoicePreset,
+  VoiceType,
+  WireAttachment,
 } from '../../packages/shared/types';
 import { auth } from './firebase';
 
@@ -40,6 +44,9 @@ export async function fetchVoiceCatalog(): Promise<VoicePreset[]> {
 
 export async function streamChatReply(params: {
   message: string;
+  attachments?: WireAttachment[];
+  taskMode?: MultimodalTaskMode;
+  targetLanguage?: string;
   history: Array<Pick<Message, 'role' | 'content' | 'mode'>>;
   memories: MemoryItem[];
   preferredName: string;
@@ -47,6 +54,7 @@ export async function streamChatReply(params: {
   arabicDialect: ArabicDialect;
   toneStyle: ToneStyle;
   thinkingMode: ThinkingMode;
+  voiceType?: VoiceType;
   signal?: AbortSignal;
   onDelta: (chunk: string) => void;
 }): Promise<{ text: string; usage?: UsagePayload }> {
@@ -57,13 +65,19 @@ export async function streamChatReply(params: {
     signal: params.signal,
     body: JSON.stringify({
       message: params.message,
-      history: params.history.map((m) => ({ role: m.role, content: m.content, mode: m.mode })),
+      attachments: params.attachments ?? [],
+      taskMode: params.taskMode ?? 'analyze',
+      targetLanguage: params.targetLanguage ?? '',
+      history: params.history
+        .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0)
+        .map((m) => ({ role: m.role, content: m.content, mode: m.mode })),
       memories: params.memories.map(({ embedding: _e, ...rest }) => rest),
       preferredName: params.preferredName,
       languageMode: params.languageMode,
       arabicDialect: params.arabicDialect,
       toneStyle: params.toneStyle,
       thinkingMode: params.thinkingMode,
+      voiceType: params.voiceType,
     }),
   });
 
@@ -127,6 +141,7 @@ export async function streamChatReply(params: {
 export async function synthesizeSpeech(params: {
   text: string;
   voiceId: string;
+  voiceType?: VoiceType;
   toneStyle: ToneStyle;
   language: LanguageMode;
   signal?: AbortSignal;
@@ -233,4 +248,34 @@ export async function searchMemoriesSemantic(
     throw new Error('Semantic search failed.');
   }
   return (await res.json()) as { results: MemoryItem[]; semantic: boolean };
+}
+
+export async function inspectMultimodalForVoice(attachment: WireAttachment): Promise<{
+  kind: AttachmentKind;
+  name: string;
+  extractedText: string;
+  usage: UsagePayload | null;
+}> {
+  const headers = await buildHeaders();
+  const res = await fetch('/api/multimodal/inspect', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ attachment }),
+  });
+  if (!res.ok) {
+    let message = 'تعذّر قراءة المرفق للجلسة الصوتية.';
+    try {
+      const errJson = (await res.json()) as { error?: string };
+      if (errJson.error) message = errJson.error;
+    } catch {
+      // ignore json parse failure
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as {
+    kind: AttachmentKind;
+    name: string;
+    extractedText: string;
+    usage: UsagePayload | null;
+  };
 }

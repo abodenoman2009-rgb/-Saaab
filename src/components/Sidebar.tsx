@@ -89,10 +89,10 @@ export function Sidebar({
       : preferredName || t.signInCtaSidebar;
 
   const sidebarBody = (
-    <div className="flex h-full flex-col bg-white/85 dark:bg-[#06101e] border-e border-[#2f7fe0]/20 dark:border-[#78b4e6]/24 backdrop-blur-md">
+    <div className="flex h-full flex-col bg-white/88 dark:bg-[#0d0f14]/92 border-e border-slate-200/80 dark:border-white/[0.10] backdrop-blur-xl">
       {/* Brand row */}
-      <div className="flex h-14 items-center justify-between px-4 border-b border-[#2f7fe0]/18 dark:border-[#78b4e6]/20 shrink-0">
-        <span className="text-lg font-extrabold tracking-tight text-[#0b1a2e] dark:text-[#a8e2ff] whitespace-nowrap shrink-0">
+      <div className="flex h-[52px] items-center justify-between px-4 border-b border-slate-200/80 dark:border-white/[0.08] shrink-0">
+        <span className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-[#eef6ff] whitespace-nowrap shrink-0">
           {t.brand}
         </span>
         <button
@@ -114,14 +114,14 @@ export function Sidebar({
             onSelectView('companion');
             onCloseMobile();
           }}
-          className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-[#4ebdff] to-[#2f7fe0] hover:from-[#67c8ff] hover:to-[#3e8ef0] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-[#2f7fe0]/25 transition-opacity whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a45a] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#06101e]"
+          className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-[#58aaf7] to-[#286fd4] hover:from-[#6db7fa] hover:to-[#377ee3] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-[#286fd4]/25 transition-opacity whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0d0f14]"
         >
           <Plus className="h-4 w-4 shrink-0" />
           <span>{t.newChat}</span>
         </button>
 
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 dark:text-[#8fa7c2] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+          <Search className="h-4 w-4 text-slate-400 dark:text-[#8f99aa] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
           <label htmlFor="sidebar-chat-search" className="sr-only">
             {t.searchChats}
           </label>
@@ -131,7 +131,7 @@ export function Sidebar({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.searchChats}
-            className="w-full h-10 ps-9 pe-3 rounded-xl bg-slate-100/90 dark:bg-[#1e3452]/45 border border-[#2f7fe0]/20 dark:border-[#78b4e6]/25 text-sm text-[#0b1a2e] dark:text-[#e8f3ff] placeholder:text-slate-400 dark:placeholder:text-[#8fa7c2] focus:outline-none focus:border-[#5ec8ff] transition-colors"
+            className="w-full h-10 ps-9 pe-3 rounded-xl bg-slate-100/90 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.10] text-sm text-slate-900 dark:text-[#eef5ff] placeholder:text-slate-400 dark:placeholder:text-[#8f99aa] focus:outline-none focus:border-[#68bdff] transition-colors"
           />
         </div>
       </div>
@@ -166,13 +166,13 @@ export function Sidebar({
                       }}
                       aria-label={t.renameChat}
                       autoFocus
-                      className="flex-1 min-w-0 h-8 px-2 rounded bg-white dark:bg-[#080B12] text-xs text-slate-900 dark:text-slate-100 border border-indigo-500 focus:outline-none"
+                      className="flex-1 min-w-0 h-8 px-2 rounded bg-white dark:bg-[#101318] text-xs text-slate-900 dark:text-slate-100 border border-[#53a8f8] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => commitRename(conv.id)}
                       aria-label={t.save}
-                      className="h-8 w-8 inline-flex items-center justify-center rounded text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
+                      className="h-8 w-8 inline-flex items-center justify-center rounded text-sky-600 dark:text-sky-400 hover:bg-sky-500/10"
                     >
                       <Check className="h-3.5 w-3.5" />
                     </button>
@@ -231,7 +231,7 @@ export function Sidebar({
                       onSelectView('companion');
                       onCloseMobile();
                     }}
-                    className="flex-1 min-w-0 text-start px-2.5 py-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-lg"
+                    className="flex-1 min-w-0 text-start px-2.5 py-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff] rounded-lg"
                   >
                     <span className="block truncate text-sm font-medium">{conv.title}</span>
                     <span className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -271,7 +271,7 @@ export function Sidebar({
       {/* Primary Workspace Navigation */}
       <nav
         aria-label={lang === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'}
-        className="p-3 border-t border-[#2f7fe0]/18 dark:border-[#78b4e6]/20 space-y-0.5 shrink-0"
+        className="p-3 border-t border-slate-200/80 dark:border-white/[0.08] space-y-0.5 shrink-0"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -285,10 +285,10 @@ export function Sidebar({
                 onCloseMobile();
               }}
               aria-current={active ? 'page' : undefined}
-              className={`w-full h-10 px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a45a] ${
+              className={`w-full h-10 px-3 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff] ${
                 active
-                  ? 'bg-[#2f7fe0]/14 dark:bg-[#5ec8ff]/15 text-[#1659ad] dark:text-[#a8e2ff] font-bold'
-                  : 'text-slate-600 dark:text-[#8fa7c2] hover:bg-slate-100 dark:hover:bg-[#1e3452]/45 hover:text-[#0b1a2e] dark:hover:text-[#e8f3ff]'
+                  ? 'bg-[#3b86e6]/14 dark:bg-[#68bdff]/16 text-[#1860ba] dark:text-[#96d6ff] font-bold'
+                  : 'text-slate-600 dark:text-[#98a3b3] hover:bg-slate-100 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-[#eef5ff]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -304,7 +304,7 @@ export function Sidebar({
               onSelectView('account');
               onCloseMobile();
             }}
-            className="w-full rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="w-full rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68bdff]"
           >
             <span className="truncate font-medium text-slate-700 dark:text-slate-200">
               {displayAccountName}

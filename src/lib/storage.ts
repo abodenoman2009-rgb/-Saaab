@@ -23,6 +23,7 @@ import {
 } from '../../packages/shared/sync';
 import {
   createDefaultSettings,
+  DEFAULT_VOICE_ID,
   type ApiUsageEntry,
   type Conversation,
   type MemoryItem,
@@ -33,11 +34,77 @@ import {
   type UserSessionInfo,
   type UserSettings,
   type VoiceSession,
+  type VoiceType,
 } from '../../packages/shared/types';
+import {
+  DEFAULT_VOICE_TYPE,
+  getVoiceCharacter,
+  inferVoiceTypeFromVoiceId,
+  isVoiceType,
+} from '../../packages/shared/voiceProfiles';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 const GUEST_STORAGE_KEY = 'rafiq_ai_workspace_v1';
 const DEVICE_SESSION_ID_KEY = 'rafiq_ai_device_session_id';
+const SELECTED_VOICE_STORAGE_KEY = 'rafiqa_selected_voice';
+const SELECTED_VOICE_TYPE_STORAGE_KEY = 'rafiqa_selected_voice_type';
+const CHILD_PITCH_ENABLED_STORAGE_KEY = 'rafiqa_child_pitch_enabled';
+
+export function loadSavedVoiceId(): string | null {
+  try {
+    const saved = window.localStorage.getItem(SELECTED_VOICE_STORAGE_KEY)?.trim();
+    if (saved && /^[a-zA-Z0-9_\-]{1,80}$/.test(saved)) {
+      return saved;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedVoiceId(voiceId: string): void {
+  const cleaned = voiceId.trim();
+  if (!/^[a-zA-Z0-9_\-]{1,80}$/.test(cleaned)) return;
+  try {
+    window.localStorage.setItem(SELECTED_VOICE_STORAGE_KEY, cleaned);
+  } catch {
+    // ignore storage restriction errors
+  }
+}
+
+export function loadSavedVoiceType(): VoiceType | null {
+  try {
+    const saved = window.localStorage.getItem(SELECTED_VOICE_TYPE_STORAGE_KEY)?.trim();
+    return isVoiceType(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedVoiceType(voiceType: VoiceType): void {
+  if (!isVoiceType(voiceType)) return;
+  try {
+    window.localStorage.setItem(SELECTED_VOICE_TYPE_STORAGE_KEY, voiceType);
+  } catch {
+    // ignore storage restriction errors
+  }
+}
+
+export function loadSavedChildPitchEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(CHILD_PITCH_ENABLED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveChildPitchEnabled(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(CHILD_PITCH_ENABLED_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage restriction errors
+  }
+}
 
 export interface WorkspaceSnapshot {
   profile: UserProfile;
@@ -141,13 +208,47 @@ export function createGuestWorkspace(): WorkspaceSnapshot {
 
 export function loadGuestWorkspace(): WorkspaceSnapshot {
   const fallback = createGuestWorkspace();
+  const explicitVoice = loadSavedVoiceId();
+  const explicitVoiceType = loadSavedVoiceType();
+  const savedChildPitch = loadSavedChildPitchEnabled();
+
+  if (explicitVoiceType) {
+    fallback.settings.voiceType = explicitVoiceType;
+    fallback.settings.voiceId = explicitVoice ?? getVoiceCharacter(explicitVoiceType).voiceId;
+  } else if (explicitVoice) {
+    fallback.settings.voiceId = explicitVoice;
+    fallback.settings.voiceType = inferVoiceTypeFromVoiceId(explicitVoice);
+  }
+  fallback.settings.childPitchEnabled = savedChildPitch;
+
   try {
     const raw = window.localStorage.getItem(GUEST_STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
+    const mergedSettings: UserSettings = {
+      ...fallback.settings,
+      ...(parsed.settings ?? {}),
+      userId: 'guest',
+    };
+    if (explicitVoice) {
+      mergedSettings.voiceId = explicitVoice;
+    } else if (explicitVoiceType) {
+      mergedSettings.voiceId = getVoiceCharacter(explicitVoiceType).voiceId;
+    } else if (mergedSettings.voiceId === 'Charon' && !isVoiceType(parsed.settings?.voiceType)) {
+      // Seamlessly upgrade the legacy male default to the soft female Aoede voice
+      mergedSettings.voiceId = DEFAULT_VOICE_ID;
+      mergedSettings.voiceType = DEFAULT_VOICE_TYPE;
+    }
+    if (explicitVoiceType) {
+      mergedSettings.voiceType = explicitVoiceType;
+    } else if (!isVoiceType(mergedSettings.voiceType)) {
+      mergedSettings.voiceType = inferVoiceTypeFromVoiceId(mergedSettings.voiceId);
+    }
+    mergedSettings.childPitchEnabled =
+      savedChildPitch || Boolean(parsed.settings?.childPitchEnabled === true && window.localStorage.getItem(CHILD_PITCH_ENABLED_STORAGE_KEY) !== 'false');
     return {
       profile: { ...fallback.profile, ...(parsed.profile ?? {}), userId: 'guest', role: 'user' },
-      settings: { ...fallback.settings, ...(parsed.settings ?? {}), userId: 'guest' },
+      settings: mergedSettings,
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
       messagesByConv:
         parsed.messagesByConv && typeof parsed.messagesByConv === 'object'
@@ -212,9 +313,13 @@ function mapMemoryDoc(uid: string, id: string, d: Record<string, unknown>): Memo
 function mapSettingsDoc(uid: string, d: Record<string, unknown>): UserSettings {
   const base = createDefaultSettings(uid);
   const dialect = String(d.arabicDialect ?? 'ar-MSA');
+  const voiceId = String(d.voiceId ?? base.voiceId);
+  const voiceType = loadSavedVoiceType() ?? inferVoiceTypeFromVoiceId(voiceId);
   return {
     ...base,
-    voiceId: String(d.voiceId ?? base.voiceId),
+    voiceType,
+    voiceId,
+    childPitchEnabled: loadSavedChildPitchEnabled(),
     voiceProvider: 'gemini',
     speechRate: typeof d.speechRate === 'number' ? d.speechRate : base.speechRate,
     volume: typeof d.volume === 'number' ? d.volume : base.volume,
@@ -327,9 +432,12 @@ export async function hydrateCloudWorkspace(params: {
     const sSnap = await getDoc(settingsRef);
     if (sSnap.exists()) {
       const d = sSnap.data();
+      const hydratedVoiceId = String(d.voiceId ?? settings.voiceId);
       settings = {
         ...settings,
-        voiceId: String(d.voiceId ?? settings.voiceId),
+        voiceType: loadSavedVoiceType() ?? inferVoiceTypeFromVoiceId(hydratedVoiceId),
+        voiceId: hydratedVoiceId,
+        childPitchEnabled: loadSavedChildPitchEnabled(),
         voiceProvider: 'gemini',
         speechRate: typeof d.speechRate === 'number' ? d.speechRate : settings.speechRate,
         volume: typeof d.volume === 'number' ? d.volume : settings.volume,
@@ -941,7 +1049,7 @@ export const cloudRepo = {
       await setDoc(ref, {
         userId: uid,
         conversationId: session.conversationId,
-        voiceId: session.voiceId.trim().slice(0, 80) || 'Charon',
+        voiceId: session.voiceId.trim().slice(0, 80) || DEFAULT_VOICE_ID,
         provider: 'gemini-live',
         status: 'active',
         durationSec: 0,

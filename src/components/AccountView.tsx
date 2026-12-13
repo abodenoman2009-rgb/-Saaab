@@ -208,7 +208,7 @@ export function AccountView({
 
         {/* Auth Card */}
         {authState.status !== 'authenticated' ? (
-          <section className="rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0D1321] p-6 space-y-6">
+          <section className="rounded-2xl border border-slate-200/90 dark:border-white/[0.10] bg-white dark:bg-[#14171d]/90 p-6 space-y-6">
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 {t.guestNoticeTitle}
@@ -222,7 +222,7 @@ export function AccountView({
               type="button"
               onClick={handleGoogleSignIn}
               disabled={authBusy}
-              className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:from-blue-500 hover:via-indigo-500 hover:to-violet-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full h-11 px-4 rounded-xl bg-gradient-to-r from-[#58aaf7] to-[#286fd4] hover:from-[#6db7fa] hover:to-[#377ee3] text-white text-sm font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {authBusy && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{t.signInGoogle}</span>
@@ -234,7 +234,7 @@ export function AccountView({
               <span className="h-px flex-1 bg-slate-200 dark:bg-white/[0.08]" />
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.04]">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]">
               {(['login', 'register', 'reset'] as const).map((tab) => (
                 <button
                   key={tab}
@@ -245,7 +245,7 @@ export function AccountView({
                   }}
                   className={`flex-1 py-2 px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                     authTab === tab
-                      ? 'bg-white dark:bg-[#161E32] text-slate-900 dark:text-white shadow-xs'
+                      ? 'bg-white dark:bg-[#222731] text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -266,7 +266,7 @@ export function AccountView({
                     autoComplete="name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#080B12] border border-slate-200 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#101318] border border-slate-200 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#53a8f8]"
                   />
                 </div>
               )}
@@ -282,7 +282,7 @@ export function AccountView({
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#080B12] border border-slate-200 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#101318] border border-slate-200 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#53a8f8]"
                 />
               </div>
 
@@ -298,7 +298,7 @@ export function AccountView({
                     autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#080B12] border border-slate-200 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#101318] border border-slate-200 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#53a8f8]"
                   />
                 </div>
               )}
@@ -309,7 +309,7 @@ export function AccountView({
                   className={`text-xs leading-relaxed flex items-start gap-2 ${
                     authMsg.kind === 'error'
                       ? 'text-red-600 dark:text-red-400'
-                      : 'text-indigo-600 dark:text-indigo-400'
+                      : 'text-sky-600 dark:text-sky-400'
                   }`}
                 >
                   {authMsg.kind === 'error' && <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />}
@@ -331,7 +331,7 @@ export function AccountView({
             </form>
           </section>
         ) : (
-          <section className="rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white dark:bg-[#0D1321] p-6 space-y-4">
+          <section className="rounded-2xl border border-slate-200/90 dark:border-white/[0.10] bg-white dark:bg-[#14171d]/90 p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-base font-semibold text-slate-900 dark:text-white truncate">
@@ -381,7 +381,7 @@ export function AccountView({
             )}
 
             {syncNotice && (
-              <p role="status" className="text-xs text-indigo-600 dark:text-indigo-300 leading-relaxed">
+              <p role="status" className="text-xs text-sky-600 dark:text-sky-300 leading-relaxed">
                 {syncNotice}
               </p>
             )}
@@ -432,7 +432,7 @@ export function AccountView({
             )}
 
             {authMsg && (
-              <p className={`text-xs ${authMsg.kind === 'error' ? 'text-red-500' : 'text-indigo-500 dark:text-indigo-300'}`}>
+              <p className={`text-xs ${authMsg.kind === 'error' ? 'text-red-500' : 'text-sky-600 dark:text-sky-300'}`}>
                 {authMsg.text}
               </p>
             )}
@@ -463,7 +463,7 @@ export function AccountView({
                 maxLength={80}
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value)}
-                className="flex-1 h-11 px-3.5 rounded-xl bg-white dark:bg-[#0F1525] border border-slate-200/90 dark:border-white/[0.10] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                className="flex-1 h-11 px-3.5 rounded-xl bg-white dark:bg-[#161920] border border-slate-200/90 dark:border-white/[0.12] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
               />
               <button
                 type="submit"
@@ -481,7 +481,7 @@ export function AccountView({
               <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.toggleTheme}
               </span>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.04]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]">
                 {(['dark', 'light'] as ThemeMode[]).map((mode) => (
                   <button
                     key={mode}
@@ -489,7 +489,7 @@ export function AccountView({
                     onClick={() => onChangeTheme(mode)}
                     className={`h-9 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       theme === mode
-                        ? 'bg-white dark:bg-[#161E32] text-slate-900 dark:text-white shadow-xs'
+                        ? 'bg-white dark:bg-[#222731] text-slate-900 dark:text-white shadow-xs'
                         : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -503,7 +503,7 @@ export function AccountView({
               <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 {lang === 'ar' ? 'لغة الواجهة' : 'Interface language'}
               </span>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.04]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]">
                 {(['ar', 'en'] as UILanguage[]).map((code) => (
                   <button
                     key={code}
@@ -511,7 +511,7 @@ export function AccountView({
                     onClick={() => onChangeLang(code)}
                     className={`h-9 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                       lang === code
-                        ? 'bg-white dark:bg-[#161E32] text-slate-900 dark:text-white shadow-xs'
+                        ? 'bg-white dark:bg-[#222731] text-slate-900 dark:text-white shadow-xs'
                         : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -570,7 +570,7 @@ export function AccountView({
             <button
               type="button"
               onClick={onExportData}
-              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0D1321] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] inline-flex items-center gap-2 cursor-pointer"
+              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#14171d] text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/[0.05] inline-flex items-center gap-2 cursor-pointer"
             >
               <Download className="h-4 w-4" />
               <span>{t.exportData}</span>

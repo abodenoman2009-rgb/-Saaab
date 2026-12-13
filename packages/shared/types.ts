@@ -1,3 +1,6 @@
+import type { VoiceType } from './voiceProfiles';
+export type { VoiceType } from './voiceProfiles';
+
 export type UILanguage = 'ar' | 'en';
 export type ThemeMode = 'dark' | 'light';
 export type LanguageMode = 'auto' | 'ar' | 'en';
@@ -15,6 +18,31 @@ export type MemoryCategory = 'identity' | 'preference' | 'goal' | 'project' | 'f
 export type MemorySource = 'manual' | 'assistant' | 'conversation';
 export type UsageKind = 'chat' | 'tts' | 'stt' | 'live' | 'memory';
 export type ActiveView = 'companion' | 'memory' | 'voice' | 'usage' | 'account';
+export type AttachmentKind = 'image' | 'pdf' | 'document';
+export type MultimodalTaskMode = 'analyze' | 'ocr' | 'translate' | 'solve' | 'summarize';
+
+export interface AttachmentSummary {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: AttachmentKind;
+}
+
+export interface WireAttachment {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: AttachmentKind;
+  base64Data?: string;
+  extractedText?: string;
+}
+
+export interface PendingAttachment extends AttachmentSummary {
+  previewUrl?: string;
+  base64Data: string;
+  extractedText?: string;
+}
 
 export type CompanionState =
   | 'idle'
@@ -39,7 +67,9 @@ export interface UserProfile {
 
 export interface UserSettings {
   userId: string;
+  voiceType: VoiceType;
   voiceId: string;
+  childPitchEnabled: boolean;
   voiceProvider: 'gemini';
   speechRate: number;
   volume: number;
@@ -80,6 +110,7 @@ export interface Message {
   tokenCount: number;
   createdAt: string;
   streaming?: boolean;
+  attachments?: AttachmentSummary[];
 }
 
 export interface VoiceSession {
@@ -154,12 +185,14 @@ export interface AuthSessionState {
   hydrationError: string | null;
 }
 
-export const DEFAULT_VOICE_ID = 'Charon';
+export const DEFAULT_VOICE_ID = 'Aoede';
 
 export function createDefaultSettings(userId: string): UserSettings {
   return {
     userId,
+    voiceType: 'female',
     voiceId: DEFAULT_VOICE_ID,
+    childPitchEnabled: false,
     voiceProvider: 'gemini',
     speechRate: 1.0,
     volume: 0.92,
@@ -177,72 +210,89 @@ export function createDefaultSettings(userId: string): UserSettings {
   };
 }
 
-export const CURATED_MALE_VOICES: VoicePreset[] = [
+export const CURATED_VOICES: VoicePreset[] = [
+  {
+    id: 'Aoede',
+    displayName: 'Aoede',
+    arabicLabel: 'آيودي — ناعم وهادئ (افتراضي)',
+    gender: 'female',
+    toneAr: 'صوت أنثوي ناعم وهادئ وطبيعي بنبرة دافئة ومريحة للحديث اليومي والاستماع الطويل.',
+    toneEn: 'Soft, calm, natural female voice with warm clarity for everyday conversation.',
+    recommended: true,
+  },
+  {
+    id: 'Leda',
+    displayName: 'Leda',
+    arabicLabel: 'ليدا — ناعم وشبابي',
+    gender: 'female',
+    toneAr: 'صوت شابّة ناعم ولطيف بنبرة ودودة وانسيابية واضحة بالعربية والإنجليزية.',
+    toneEn: 'Soft, youthful, gentle female voice with smooth conversational flow.',
+    recommended: true,
+  },
+  {
+    id: 'Zephyr',
+    displayName: 'Zephyr',
+    arabicLabel: 'زيفير — مشرق وواضح',
+    gender: 'female',
+    toneAr: 'صوت أنثوي مشرق ونقي بمخارج حروف واضحة وإيقاع متوسط متزن.',
+    toneEn: 'Bright, crisp, articulate female voice with clear moderate pacing.',
+    recommended: true,
+  },
+  {
+    id: 'Kore',
+    displayName: 'Kore',
+    arabicLabel: 'كوري — دافئ وواثق',
+    gender: 'female',
+    toneAr: 'نبرة أنثوية متزنة وواثقة تناسب الشرح المبسط وتنظيم الأفكار.',
+    toneEn: 'Warm, poised, confident female voice ideal for clear explanations.',
+  },
+  {
+    id: 'Callirrhoe',
+    displayName: 'Callirrhoe',
+    arabicLabel: 'كاليروي — رقيق ومريح',
+    gender: 'female',
+    toneAr: 'صوت هادئ ورقيق يبعث على الراحة في المحادثات الهادئة والنصائح.',
+    toneEn: 'Gentle, soothing female voice suited for relaxed, comforting chats.',
+  },
+  {
+    id: 'Autonoe',
+    displayName: 'Autonoe',
+    arabicLabel: 'أوتونوي — هادئ وموزون',
+    gender: 'female',
+    toneAr: 'إيقاع هادئ وواضح يناسب القراءة والتلخيص والتركيز.',
+    toneEn: 'Serene, balanced female delivery great for summaries and focus.',
+  },
   {
     id: 'Charon',
     displayName: 'Charon',
     arabicLabel: 'شارون — دافئ وهادئ',
     gender: 'male',
-    toneAr: 'صوت شاب هادئ وواضح بنبرة دافئة ومريحة للحوار اليومي والنصائح.',
-    toneEn: 'Warm, calm, poised young male voice suited for everyday conversation.',
-    recommended: true,
-  },
-  {
-    id: 'Orus',
-    displayName: 'Orus',
-    arabicLabel: 'أوروس — واثق ورصين',
-    gender: 'male',
-    toneAr: 'نبرة رجولية شابة متزنة وواثقة، ممتازة للشرح والمناقشات الجادة.',
-    toneEn: 'Confident, firm young male voice suited for explanations and analysis.',
-    recommended: true,
+    toneAr: 'صوت هادئ وواضح بنبرة دافئة كخيار إضافي.',
+    toneEn: 'Warm, calm, poised male voice as an additional option.',
   },
   {
     id: 'Puck',
     displayName: 'Puck',
     arabicLabel: 'باك — ودود وحيوي',
     gender: 'male',
-    toneAr: 'صوت شاب مرن وطبيعي بحيوية لطيفة دون مبالغة.',
-    toneEn: 'Friendly, expressive young male tone with natural conversational flow.',
-    recommended: true,
+    toneAr: 'صوت مرن وودود بحيوية لطيفة كخيار إضافي.',
+    toneEn: 'Friendly, expressive male voice as an additional option.',
+  },
+  {
+    id: 'Orus',
+    displayName: 'Orus',
+    arabicLabel: 'أوروس — واثق ورصين',
+    gender: 'male',
+    toneAr: 'نبرة متزنة وواثقة للشرح والمناقشات الجادة.',
+    toneEn: 'Confident, firm male voice suited for analysis.',
   },
   {
     id: 'Fenrir',
     displayName: 'Fenrir',
-    arabicLabel: 'فنرير — عميق وحضور قوي',
+    arabicLabel: 'فنرير — عميق وواضح',
     gender: 'male',
-    toneAr: 'صوت واضح وعميق ومستقر يناسب القراءة الطويلة والتفكير العميق.',
-    toneEn: 'Clear, rich baritone voice ideal for deep discussions and reading.',
-  },
-  {
-    id: 'Alnilam',
-    displayName: 'Alnilam',
-    arabicLabel: 'النظام — نقي ومباشر',
-    gender: 'male',
-    toneAr: 'مخارج حروف دقيقة وإيقاع متوسط واضح بالعربية والإنجليزية.',
-    toneEn: 'Crisp articulation with steady pacing across Arabic and English.',
-  },
-  {
-    id: 'Achird',
-    displayName: 'Achird',
-    arabicLabel: 'أشيرد — لطيف وقرِيب',
-    gender: 'male',
-    toneAr: 'صوت ودي مريح وقريب للمحادثات المسائية والعصف الذهني.',
-    toneEn: 'Approachable, soft-spoken male voice for brainstorming and reflection.',
-  },
-  {
-    id: 'Enceladus',
-    displayName: 'Enceladus',
-    arabicLabel: 'إنسيلادوس — ناعم ومتأمل',
-    gender: 'male',
-    toneAr: 'هادئ وخفيف النبرة يبعث على الطمأنينة والتركيز.',
-    toneEn: 'Soft, calm male delivery tuned for focus and composure.',
-  },
-  {
-    id: 'Iapetus',
-    displayName: 'Iapetus',
-    arabicLabel: 'إيابيتوس — متماسك وواضح',
-    gender: 'male',
-    toneAr: 'صوت متماسك ونقي مثالي للتلخيص والأعمال التقنية.',
-    toneEn: 'Clean, composed voice geared toward technical help and summaries.',
+    toneAr: 'صوت عميق ومستقر يناسب القراءة الطويلة.',
+    toneEn: 'Clear, deeper male voice suited for reading.',
   },
 ];
+
