@@ -36,11 +36,19 @@ export function isGeminiConfigured(): boolean {
 
 const initialKey = resolveGeminiApiKey();
 
+// On Netlify, AI Gateway injects GEMINI_API_KEY together with GOOGLE_GEMINI_BASE_URL when the
+// user has not set their own key. Gateway keys only work against the gateway base URL, and the
+// gateway does not proxy the Live (WebSocket) API, so live voice + TTS need a user-provided key.
+const gatewayBaseUrl = (process.env.GOOGLE_GEMINI_BASE_URL || '').trim();
+export const isUsingAiGateway = gatewayBaseUrl.length > 0;
+const directKey = isUsingAiGateway ? '' : initialKey;
+
 // Module-scope shared @google/genai clients (never recreated per request)
 export const ai = initialKey
   ? new GoogleGenAI({
       apiKey: initialKey,
       httpOptions: {
+        ...(isUsingAiGateway ? { baseUrl: gatewayBaseUrl } : {}),
         headers: {
           'User-Agent': 'aistudio-build',
         },
@@ -49,9 +57,9 @@ export const ai = initialKey
   : null;
 
 // Dedicated v1beta clients required for Live API (BidiGenerateContent), /voices, and 3.8 TTS speechMetadata
-export const ttsAi = initialKey
+export const ttsAi = directKey
   ? new GoogleGenAI({
-      apiKey: initialKey,
+      apiKey: directKey,
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {
@@ -61,9 +69,9 @@ export const ttsAi = initialKey
     })
   : null;
 
-export const liveAi = initialKey
+export const liveAi = directKey
   ? new GoogleGenAI({
-      apiKey: initialKey,
+      apiKey: directKey,
       apiVersion: 'v1beta',
       httpOptions: {
         headers: {

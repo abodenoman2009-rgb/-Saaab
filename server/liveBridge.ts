@@ -15,8 +15,22 @@ function isAllowedOrigin(req: IncomingMessage): boolean {
     const originHost = new URL(origin).host;
     const reqHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0].trim() || req.headers.host;
     if (reqHost && originHost === reqHost) return true;
-    const appUrl = process.env.APP_URL?.trim();
-    if (appUrl && new URL(appUrl).host === originHost) return true;
+    // APP_URL is user-configured; URL / DEPLOY_URL / DEPLOY_PRIME_URL are set by Netlify.
+    const allowedUrls = [
+      process.env.APP_URL,
+      process.env.URL,
+      process.env.DEPLOY_URL,
+      process.env.DEPLOY_PRIME_URL,
+    ];
+    for (const candidate of allowedUrls) {
+      const value = candidate?.trim();
+      if (!value) continue;
+      try {
+        if (new URL(value).host === originHost) return true;
+      } catch {
+        // ignore malformed values
+      }
+    }
     if (process.env.NODE_ENV !== 'production' && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(originHost)) {
       return true;
     }
